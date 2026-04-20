@@ -8,6 +8,7 @@ export default defineNuxtConfig({
   ssr: false,
   runtimeConfig: {
     dbPath: process.env.NITRO_DB_PATH || '.data/db.sqlite',
+    schedulerEnabled: process.env.SCHEDULER_ENABLED !== 'false',
     public: {
       aggridLicense: process.env.NUXT_AGGRID_LICENSE,
       sentry: {
