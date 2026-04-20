@@ -48,7 +48,7 @@ WORKDIR /app
 COPY --from=build-env /app/.output ./
 
 # 创建数据目录并设置权限（KV 存储 + SQLite 数据库）
-RUN mkdir -p .data/kv && chown -R node:node /app
+RUN mkdir -p .data/kv .data/images && chown -R node:node /app
 
 # 创建非 root 用户（使用内置 node 用户）
 USER node

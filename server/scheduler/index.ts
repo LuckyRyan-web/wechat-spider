@@ -1,8 +1,8 @@
 import cron from 'node-cron';
 import { getEnabledWatchAccounts } from '~/server/db/watch';
+import { analyzeAccountArticles } from '~/server/services/analyze';
 import { crawlAccount } from '~/server/services/crawl';
 import { isSessionValid } from '~/server/services/session';
-import { analyzeAccountArticles } from '~/server/services/analyze';
 
 // Store active cron jobs so we can stop/restart them
 const activeJobs: Map<string, cron.ScheduledTask> = new Map();
@@ -56,7 +56,9 @@ export function refreshJobs(): void {
         await runAnalyzeJob(account.fakeid, account.nickname || account.fakeid);
       });
       activeJobs.set(analyzeJobKey, job);
-      console.log(`[scheduler] Registered analyze job for ${account.nickname || account.fakeid}: ${account.analyze_cron}`);
+      console.log(
+        `[scheduler] Registered analyze job for ${account.nickname || account.fakeid}: ${account.analyze_cron}`
+      );
     } else {
       console.warn(`[scheduler] Invalid analyze cron for ${account.fakeid}: ${account.analyze_cron}`);
     }
@@ -78,7 +80,9 @@ async function runCrawlJob(fakeid: string, name: string): Promise<void> {
   if (result.error) {
     console.error(`[scheduler] Crawl failed for ${name}: ${result.error}`);
   } else {
-    console.log(`[scheduler] Crawl completed for ${name}: ${result.newArticles} new articles, ${result.newHtml} new HTML`);
+    console.log(
+      `[scheduler] Crawl completed for ${name}: ${result.newArticles} new articles, ${result.newHtml} new HTML`
+    );
   }
 }
 
@@ -95,6 +99,10 @@ async function runAnalyzeJob(fakeid: string, name: string): Promise<void> {
   const result = await analyzeAccountArticles(fakeid);
   if (result.error) {
     console.error(`[scheduler] Analyze failed for ${name}: ${result.error}`);
+  } else if (result.stoppedDueToQuota) {
+    console.warn(
+      `[scheduler] Analyze stopped early for ${name}: quota/rate limit hit at ${result.stoppedOnType}, ${result.analyzed} analyzed, ${result.errors} errors`
+    );
   } else {
     console.log(`[scheduler] Analyze completed for ${name}: ${result.analyzed} analyzed, ${result.errors} errors`);
   }

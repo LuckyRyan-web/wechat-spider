@@ -73,11 +73,15 @@ function parseResult(result: string | null): string {
   if (!result) return '-';
   try {
     const parsed = JSON.parse(result);
-    if (parsed.newArticles !== undefined) {
-      return `新文章: ${parsed.newArticles}, HTML: ${parsed.newHtml || 0}`;
+    const newArticles = parsed.newArticles ?? parsed.new_articles;
+    const newHtml = parsed.newHtml ?? parsed.new_html;
+    if (newArticles !== undefined) {
+      return `新文章: ${newArticles}, HTML: ${newHtml || 0}`;
     }
     if (parsed.analyzed !== undefined) {
-      return `已分析: ${parsed.analyzed}, 错误: ${parsed.errors || 0}`;
+      const stoppedDueToQuota = parsed.stoppedDueToQuota ?? parsed.stopped_due_to_quota;
+      const suffix = stoppedDueToQuota ? '（因额度停止）' : '';
+      return `已分析: ${parsed.analyzed}, 错误: ${parsed.errors || 0}${suffix}`;
     }
     return result;
   } catch {

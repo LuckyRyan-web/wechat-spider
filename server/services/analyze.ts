@@ -1,4 +1,4 @@
-import { analyzeArticle, ALL_ANALYSIS_TYPES, type AnalysisType } from '~/server/ai';
+import { ALL_ANALYSIS_TYPES, type AnalysisType, analyzeArticle } from '~/server/ai';
 import { getArticlesWithoutAnalysis } from '~/server/db/analysis';
 import { createTaskRun, updateTaskRun } from '~/server/db/tasks';
 
@@ -6,9 +6,13 @@ import { createTaskRun, updateTaskRun } from '~/server/db/tasks';
  * Analyze all unanalyzed articles for a specific account.
  * Processes each analysis type sequentially, with breakpoint resume.
  */
-export async function analyzeAccountArticles(
-  fakeid: string,
-): Promise<{ analyzed: number; errors: number; error?: string }> {
+export async function analyzeAccountArticles(fakeid: string): Promise<{
+  analyzed: number;
+  errors: number;
+  error?: string;
+  stoppedDueToQuota?: boolean;
+  stoppedOnType?: AnalysisType;
+}> {
   const config = useRuntimeConfig();
   if (!config.aiApiKey) {
     return { analyzed: 0, errors: 0, error: 'AI_API_KEY is not configured' };
@@ -27,6 +31,8 @@ export async function analyzeAccountArticles(
 
   let totalAnalyzed = 0;
   let totalErrors = 0;
+  let stoppedDueToQuota = false;
+  let stoppedOnType: AnalysisType | undefined;
 
   try {
     for (const analysisType of ALL_ANALYSIS_TYPES) {
@@ -43,7 +49,9 @@ export async function analyzeAccountArticles(
 
           // Stop batch on quota/rate limit errors
           if (isQuotaError(err)) {
-            console.warn(`[analyze] Quota/rate limit hit, stopping batch for type ${analysisType}`);
+            stoppedDueToQuota = true;
+            stoppedOnType = analysisType;
+            console.warn(`[analyze] Quota/rate limit hit, stopping remaining batch at type ${analysisType}`);
             break;
           }
         }
@@ -51,17 +59,41 @@ export async function analyzeAccountArticles(
         // Rate limiting: 1 second between API calls
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
+
+      if (stoppedDueToQuota) {
+        break;
+      }
     }
 
-    const result = JSON.stringify({ analyzed: totalAnalyzed, errors: totalErrors });
+    const result = JSON.stringify({
+      analyzed: totalAnalyzed,
+      errors: totalErrors,
+      ...(stoppedDueToQuota
+        ? {
+            stopped_due_to_quota: true,
+            stopped_on_type: stoppedOnType,
+          }
+        : {}),
+    });
     updateTaskRun(taskId, {
       status: 'completed',
       finished_at: Math.floor(Date.now() / 1000),
       result,
     });
 
-    console.log(`[analyze] ${fakeid}: ${totalAnalyzed} analyzed, ${totalErrors} errors`);
-    return { analyzed: totalAnalyzed, errors: totalErrors };
+    console.log(
+      `[analyze] ${fakeid}: ${totalAnalyzed} analyzed, ${totalErrors} errors${stoppedDueToQuota ? `, stopped at ${stoppedOnType}` : ''}`
+    );
+    return {
+      analyzed: totalAnalyzed,
+      errors: totalErrors,
+      ...(stoppedDueToQuota
+        ? {
+            stoppedDueToQuota: true,
+            stoppedOnType,
+          }
+        : {}),
+    };
   } catch (err: any) {
     const errorMsg = err?.message || String(err);
     updateTaskRun(taskId, {
@@ -79,5 +111,7 @@ function isQuotaError(err: any): boolean {
   if (status === 429 || status === 402) return true;
 
   const msg = (err?.message || '').toLowerCase();
-  return msg.includes('quota') || msg.includes('rate_limit') || msg.includes('rate limit') || msg.includes('insufficient');
+  return (
+    msg.includes('quota') || msg.includes('rate_limit') || msg.includes('rate limit') || msg.includes('insufficient')
+  );
 }

@@ -14,7 +14,9 @@ export function buildClassificationPrompt(title: string, text: string): { system
 要求：
 - category: 从上述分类中选择最匹配的一个
 - tags: 3-5个自由标签，描述文章具体涉及的话题
-- topic: 一句话概括文章讨论的核心主题`,
+- topic: 一句话概括文章讨论的核心主题
+
+如果提供了文章中的图片，请结合图片内容判断分类和标签。`,
     user: `文章标题：${title}\n\n文章内容：\n${text}`,
   };
 }

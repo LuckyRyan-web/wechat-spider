@@ -1,4 +1,6 @@
+import * as cheerio from 'cheerio';
 import { getActiveCookie, getActiveToken } from './session';
+import { downloadAndSaveImage } from './images';
 import { upsertArticles, getLatestArticleTime, type ArticleRow } from '~/server/db/articles';
 import { upsertArticleHtml, getArticlesWithoutHtml } from '~/server/db/html';
 import { createTaskRun, updateTaskRun } from '~/server/db/tasks';
@@ -171,11 +173,14 @@ async function fetchMissingHtml(fakeid: string): Promise<number> {
 
       const html = await response.text();
 
+      // Download images and replace URLs in HTML
+      const processedHtml = await processArticleImages(html, fakeid);
+
       upsertArticleHtml({
         url: link,
         fakeid,
         title,
-        html,
+        html: processedHtml,
         fetched_at: Math.floor(Date.now() / 1000),
       });
       fetched++;
@@ -207,4 +212,41 @@ function appMsgExToRow(fakeid: string, article: AppMsgEx): ArticleRow {
     is_deleted: article.is_deleted ? 1 : 0,
     raw_json: JSON.stringify(article),
   };
+}
+
+/**
+ * Download images from article HTML, save to local filesystem,
+ * and replace image URLs in HTML with local paths.
+ */
+async function processArticleImages(html: string, fakeid: string): Promise<string> {
+  const $ = cheerio.load(html);
+
+  // Collect all WeChat CDN images
+  const imageEntries: { el: cheerio.Cheerio<cheerio.Element>; url: string }[] = [];
+  $('img').each((_, el) => {
+    const $el = $(el);
+    const src = $el.attr('data-src') || $el.attr('src');
+    if (src && src.includes('mmbiz.qpic.cn')) {
+      imageEntries.push({ el: $el, url: src });
+    }
+  });
+
+  if (imageEntries.length === 0) {
+    return html;
+  }
+
+  console.log(`[crawl] Processing ${imageEntries.length} images for ${fakeid}`);
+
+  for (const { el, url } of imageEntries) {
+    const result = await downloadAndSaveImage(url, fakeid);
+    if (result) {
+      el.attr('src', `/_images/${fakeid}/${result.filename}`);
+      el.removeAttr('data-src');
+    }
+
+    // Rate limiting between image downloads
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+
+  return $.html();
 }

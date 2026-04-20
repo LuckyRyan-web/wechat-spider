@@ -10,7 +10,9 @@ export function buildSummaryPrompt(title: string, text: string): { system: strin
 
 要求：
 - summary: 准确概括文章核心内容，不超过200字
-- keywords: 提取5个最能代表文章主题的关键词`,
+- keywords: 提取5个最能代表文章主题的关键词
+
+如果提供了文章中的图片，请结合图片内容进行分析。`,
     user: `文章标题：${title}\n\n文章内容：\n${text}`,
   };
 }
