@@ -7,6 +7,7 @@ export default defineNuxtConfig({
   modules: ['@vueuse/nuxt', '@nuxt/ui', 'nuxt-monaco-editor', '@sentry/nuxt/module', 'nuxt-umami'],
   ssr: false,
   runtimeConfig: {
+    dbPath: process.env.NITRO_DB_PATH || '.data/db.sqlite',
     public: {
       aggridLicense: process.env.NUXT_AGGRID_LICENSE,
       sentry: {
