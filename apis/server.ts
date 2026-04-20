@@ -1,0 +1,187 @@
+export type AiAnalysisType = 'summary' | 'classification' | 'style';
+
+export interface ServerArticleRow {
+  id: string;
+  fakeid: string;
+  aid: string;
+  title: string;
+  link: string;
+  digest: string;
+  cover: string;
+  create_time: number;
+  update_time: number;
+  is_deleted: number;
+  raw_json: string;
+}
+
+export interface ServerArticlesResponse {
+  articles: ServerArticleRow[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface SaveServerArticlesResponse {
+  success: boolean;
+  new_count: number;
+  total_received: number;
+}
+
+export interface ServerArticleHtmlRow {
+  url: string;
+  fakeid: string;
+  title: string;
+  html: string;
+  fetched_at: number;
+}
+
+export interface SaveServerArticleHtmlOptions {
+  fakeid?: string;
+  title?: string;
+  fetchedAt?: number;
+}
+
+export interface AiAnalysisResult {
+  type: AiAnalysisType;
+  result: Record<string, unknown>;
+  model?: string;
+  provider?: string;
+  tokensUsed: number;
+  createdAt?: number;
+  skipped?: boolean;
+}
+
+interface FetchAiAnalysisRow {
+  id?: number;
+  url: string;
+  analysis_type: AiAnalysisType;
+  result: Record<string, unknown>;
+  model: string;
+  provider: string;
+  tokens_used: number;
+  created_at: number;
+}
+
+interface TriggerAiAnalysisRow {
+  type: AiAnalysisType;
+  result: Record<string, unknown>;
+  tokensUsed: number;
+  skipped?: boolean;
+}
+
+function normalizeAiAnalysisResult(row: FetchAiAnalysisRow | TriggerAiAnalysisRow): AiAnalysisResult {
+  if ('analysis_type' in row) {
+    return {
+      type: row.analysis_type,
+      result: row.result,
+      model: row.model,
+      provider: row.provider,
+      tokensUsed: row.tokens_used,
+      createdAt: row.created_at,
+    };
+  }
+
+  return {
+    type: row.type,
+    result: row.result,
+    tokensUsed: row.tokensUsed,
+    skipped: row.skipped,
+  };
+}
+
+function getFallbackFakeid(url: string) {
+  try {
+    return new URL(url).searchParams.get('__biz') || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * 从服务端 SQLite 读取文章列表
+ */
+export async function fetchServerArticles(fakeid = '', limit = 100, offset = 0): Promise<ServerArticlesResponse> {
+  return $fetch<ServerArticlesResponse>('/api/articles', {
+    query: {
+      ...(fakeid ? { fakeid } : {}),
+      limit,
+      offset,
+    },
+  });
+}
+
+/**
+ * 将文章列表批量写入服务端 SQLite
+ */
+export async function saveServerArticles(articles: ServerArticleRow[]): Promise<SaveServerArticlesResponse> {
+  return $fetch<SaveServerArticlesResponse>('/api/articles', {
+    method: 'POST',
+    body: {
+      articles,
+    },
+  });
+}
+
+/**
+ * 从服务端 SQLite 读取文章 HTML
+ */
+export async function fetchServerArticleHtml(url: string): Promise<ServerArticleHtmlRow> {
+  return $fetch<ServerArticleHtmlRow>('/api/articles/html', {
+    query: {
+      url,
+    },
+  });
+}
+
+/**
+ * 将文章 HTML 写入服务端 SQLite
+ */
+export async function saveServerArticleHtml(
+  url: string,
+  html: string,
+  options: SaveServerArticleHtmlOptions = {}
+): Promise<{ success: boolean }> {
+  return $fetch<{ success: boolean }>('/api/articles/html', {
+    method: 'POST',
+    body: {
+      url,
+      html,
+      fakeid: options.fakeid || getFallbackFakeid(url),
+      title: options.title || '',
+      fetched_at: options.fetchedAt || Math.floor(Date.now() / 1000),
+    },
+  });
+}
+
+/**
+ * 获取文章 AI 分析结果
+ */
+export async function fetchAiAnalysisResult(url: string): Promise<AiAnalysisResult[]> {
+  const response = await $fetch<{ results: FetchAiAnalysisRow[] }>('/api/ai/result', {
+    query: {
+      url,
+    },
+  });
+
+  return response.results.map(item => normalizeAiAnalysisResult(item));
+}
+
+/**
+ * 触发服务端 AI 分析
+ */
+export async function triggerAiAnalysis(
+  url: string,
+  types?: AiAnalysisType[],
+  force = false
+): Promise<AiAnalysisResult[]> {
+  const response = await $fetch<{ success: boolean; results: TriggerAiAnalysisRow[] }>('/api/ai/analyze', {
+    method: 'POST',
+    body: {
+      url,
+      ...(types ? { types } : {}),
+      force,
+    },
+  });
+
+  return response.results.map(item => normalizeAiAnalysisResult(item));
+}

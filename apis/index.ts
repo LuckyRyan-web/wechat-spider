@@ -1,4 +1,5 @@
 import { request } from '#shared/utils/request';
+import { type ServerArticleRow, saveServerArticles } from '~/apis/server';
 import { ACCOUNT_LIST_PAGE_SIZE, ARTICLE_LIST_PAGE_SIZE } from '~/config';
 import { updateArticleCache } from '~/store/v2/article';
 import { type MpAccount, updateLastUpdateTime } from '~/store/v2/info';
@@ -16,6 +17,22 @@ import type {
 
 const loginAccount = useLoginAccount();
 const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
+
+function buildServerArticleRows(fakeid: string, articles: AppMsgEx[]): ServerArticleRow[] {
+  return articles.map(article => ({
+    id: `${fakeid}:${article.aid}`,
+    fakeid,
+    aid: article.aid,
+    title: article.title || '',
+    link: article.link || '',
+    digest: article.digest || '',
+    cover: article.cover || '',
+    create_time: article.create_time || 0,
+    update_time: article.update_time || 0,
+    is_deleted: article.is_deleted ? 1 : 0,
+    raw_json: JSON.stringify(article),
+  }));
+}
 
 /**
  * 获取文章列表
@@ -45,6 +62,19 @@ export async function getArticleList(
     // 返回的文章数量为0就表示已加载完毕
     const isCompleted = publish_list.length === 0;
 
+    const articles = publish_list.flatMap(item => {
+      const publish_info: PublishInfo = JSON.parse(item.publish_info);
+      return publish_info.appmsgex;
+    });
+
+    if (articles.length > 0) {
+      try {
+        await saveServerArticles(buildServerArticleRows(account.fakeid, articles));
+      } catch (e) {
+        console.error('写入服务端文章缓存失败:', e);
+      }
+    }
+
     // 更新缓存，注意带有关键字搜索的结果不能写入缓存
     if (!keyword) {
       try {
@@ -58,10 +88,6 @@ export async function getArticleList(
       }
     }
 
-    const articles = publish_list.flatMap(item => {
-      const publish_info: PublishInfo = JSON.parse(item.publish_info);
-      return publish_info.appmsgex;
-    });
     return [articles, isCompleted, publish_page.total_count];
   } else if (resp.base_resp.ret === 200003) {
     loginAccount.value = null;
