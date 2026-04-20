@@ -9,6 +9,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     dbPath: process.env.NITRO_DB_PATH || '.data/db.sqlite',
     schedulerEnabled: process.env.SCHEDULER_ENABLED !== 'false',
+    aiProvider: process.env.AI_PROVIDER || 'openai',
+    aiModel: process.env.AI_MODEL || 'gpt-4o-mini',
+    aiApiKey: process.env.AI_API_KEY || '',
+    aiBaseUrl: process.env.AI_BASE_URL || '',
     public: {
       aggridLicense: process.env.NUXT_AGGRID_LICENSE,
       sentry: {

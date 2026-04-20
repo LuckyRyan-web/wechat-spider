@@ -45,6 +45,7 @@
     "nuxt": "^3.12.3",
     "nuxt-monaco-editor": "1.4.0",
     "nuxt-umami": "3.2.1",
+    "openai": "^6.34.0",
     "p-queue": "^8.0.1",
     "turndown": "^7.2.0",
     "uuid": "^11.0.3",
