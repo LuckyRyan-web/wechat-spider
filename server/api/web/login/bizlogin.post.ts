@@ -39,6 +39,10 @@ export default defineEventHandler(async event => {
     };
   }
 
+  // Save auth key for scheduled tasks
+  const { setActiveAuthKey } = await import('~/server/services/session');
+  await setActiveAuthKey(authKey);
+
   const { nick_name, head_img } = await request(`/api/web/mp/info`, {
     headers: {
       Cookie: `auth-key=${authKey}`,
