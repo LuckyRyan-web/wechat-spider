@@ -1,0 +1,210 @@
+import { getActiveCookie, getActiveToken } from './session';
+import { upsertArticles, getLatestArticleTime, type ArticleRow } from '~/server/db/articles';
+import { upsertArticleHtml, getArticlesWithoutHtml } from '~/server/db/html';
+import { createTaskRun, updateTaskRun } from '~/server/db/tasks';
+import type { AppMsgEx, PublishInfo, PublishPage } from '~/types/types';
+
+const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36 WAE/1.0';
+const ARTICLE_PAGE_SIZE = 20;
+
+/**
+ * Crawl articles for a specific account.
+ * Returns a summary of what was crawled.
+ */
+export async function crawlAccount(fakeid: string): Promise<{ newArticles: number; newHtml: number; error?: string }> {
+  // Validate session
+  const cookie = await getActiveCookie();
+  const token = await getActiveToken();
+  if (!cookie || !token) {
+    return { newArticles: 0, newHtml: 0, error: 'No active session — cookie or token missing' };
+  }
+
+  // Create task run record
+  const taskId = createTaskRun({
+    fakeid,
+    type: 'crawl',
+    status: 'running',
+    started_at: Math.floor(Date.now() / 1000),
+    finished_at: null,
+    result: null,
+    error: null,
+  });
+
+  try {
+    // Phase 1: Fetch article list (incremental)
+    const newArticles = await fetchArticleList(fakeid, cookie, token);
+
+    // Phase 2: Fetch HTML for articles that don't have it yet
+    const newHtml = await fetchMissingHtml(fakeid);
+
+    // Update task run
+    const result = JSON.stringify({ new_articles: newArticles, new_html: newHtml });
+    updateTaskRun(taskId, {
+      status: 'completed',
+      finished_at: Math.floor(Date.now() / 1000),
+      result,
+    });
+
+    console.log(`[crawl] ${fakeid}: ${newArticles} new articles, ${newHtml} new HTML`);
+    return { newArticles, newHtml };
+  } catch (err: any) {
+    const errorMsg = err?.message || String(err);
+    updateTaskRun(taskId, {
+      status: 'failed',
+      finished_at: Math.floor(Date.now() / 1000),
+      error: errorMsg,
+    });
+    console.error(`[crawl] ${fakeid} failed:`, errorMsg);
+    return { newArticles: 0, newHtml: 0, error: errorMsg };
+  }
+}
+
+/**
+ * Fetch article list from WeChat MP API. Incremental: stops when reaching already-known articles.
+ */
+async function fetchArticleList(fakeid: string, cookie: string, token: string): Promise<number> {
+  const latestTime = getLatestArticleTime(fakeid);
+  let begin = 0;
+  let totalNew = 0;
+
+  while (true) {
+    const response = await fetch(
+      'https://mp.weixin.qq.com/cgi-bin/appmsgpublish?' + new URLSearchParams({
+        sub: 'list',
+        search_field: 'null',
+        begin: String(begin),
+        count: String(ARTICLE_PAGE_SIZE),
+        query: '',
+        fakeid: fakeid,
+        type: '101_1',
+        free_publish_type: '1',
+        sub_action: 'list_ex',
+        token: token,
+        lang: 'zh_CN',
+        f: 'json',
+        ajax: '1',
+      }),
+      {
+        headers: {
+          Cookie: cookie,
+          Referer: 'https://mp.weixin.qq.com/',
+          Origin: 'https://mp.weixin.qq.com',
+          'User-Agent': USER_AGENT,
+        },
+      },
+    );
+
+    const data = await response.json();
+
+    // Check for session expiry
+    if (data.base_resp?.ret === 200003) {
+      throw new Error('Session expired (200003)');
+    }
+
+    if (data.base_resp?.ret !== 0) {
+      throw new Error(`WeChat API error: ${data.base_resp?.ret} ${data.base_resp?.err_msg}`);
+    }
+
+    const publishPage: PublishPage = JSON.parse(data.publish_page);
+    const publishList = publishPage.publish_list.filter((item) => !!item.publish_info);
+
+    if (publishList.length === 0) {
+      break; // No more articles
+    }
+
+    // Parse articles and convert to DB rows
+    const articleRows: ArticleRow[] = [];
+    let reachedExisting = false;
+
+    for (const item of publishList) {
+      const publishInfo: PublishInfo = JSON.parse(item.publish_info);
+      for (const article of publishInfo.appmsgex) {
+        // If we've reached articles we already have, stop
+        if (latestTime > 0 && article.create_time <= latestTime) {
+          reachedExisting = true;
+          break;
+        }
+
+        articleRows.push(appMsgExToRow(fakeid, article));
+      }
+      if (reachedExisting) break;
+    }
+
+    if (articleRows.length > 0) {
+      totalNew += upsertArticles(articleRows);
+    }
+
+    if (reachedExisting) {
+      break; // Done — reached existing data
+    }
+
+    begin += ARTICLE_PAGE_SIZE;
+
+    // Rate limiting: wait 2 seconds between API calls to avoid triggering WeChat rate limits
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+
+  return totalNew;
+}
+
+/**
+ * Fetch HTML content for articles that don't have it yet.
+ * Server-side: no CORS proxy needed, fetch directly.
+ */
+async function fetchMissingHtml(fakeid: string): Promise<number> {
+  const missing = getArticlesWithoutHtml(fakeid, 50);
+
+  let fetched = 0;
+  for (const { link, title } of missing) {
+    try {
+      const response = await fetch(link, {
+        headers: {
+          'User-Agent': USER_AGENT,
+          Referer: 'https://mp.weixin.qq.com/',
+        },
+      });
+
+      if (!response.ok) {
+        console.warn(`[crawl] HTML fetch failed for ${link}: HTTP ${response.status}`);
+        continue;
+      }
+
+      const html = await response.text();
+
+      upsertArticleHtml({
+        url: link,
+        fakeid,
+        title,
+        html,
+        fetched_at: Math.floor(Date.now() / 1000),
+      });
+      fetched++;
+
+      // Rate limiting: wait 1 second between fetches
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    } catch (err: any) {
+      console.warn(`[crawl] HTML fetch error for ${link}:`, err?.message);
+    }
+  }
+
+  return fetched;
+}
+
+/**
+ * Convert WeChat AppMsgEx to our ArticleRow format.
+ */
+function appMsgExToRow(fakeid: string, article: AppMsgEx): ArticleRow {
+  return {
+    id: `${fakeid}:${article.aid}`,
+    fakeid,
+    aid: article.aid,
+    title: article.title || '',
+    link: article.link || '',
+    digest: article.digest || '',
+    cover: article.cover || '',
+    create_time: article.create_time || 0,
+    update_time: article.update_time || 0,
+    is_deleted: article.is_deleted ? 1 : 0,
+    raw_json: JSON.stringify(article),
+  };
+}
