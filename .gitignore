@@ -29,3 +29,5 @@ samples/**/output
 
 # wrangler
 .wrangler
+# Added by code-review-graph
+.code-review-graph/

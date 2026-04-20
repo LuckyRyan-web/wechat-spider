@@ -17,7 +17,8 @@ RUN yarn install --frozen-lockfile --production=true && yarn cache clean
 COPY . .
 
 # 构建 Nuxt 应用（生成 .output 目录）
-ENV NODE_ENV=production \
+ENV NODE_OPTIONS=--max-old-space-size=4096 \
+    NODE_ENV=production \
     NITRO_KV_DRIVER=fs \
     NITRO_KV_BASE=.data/kv
 
