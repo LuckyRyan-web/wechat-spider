@@ -32,6 +32,63 @@ export interface ArticleAccountSummaryRow {
   latest_author_name: string;
 }
 
+interface ArticleAccountSummarySqlRow {
+  fakeid: string;
+  watch_nickname: string;
+  round_head_img: string;
+  article_count: number;
+  latest_create_time: number;
+  latest_title: string;
+  raw_author_name: string;
+  latest_html: string;
+}
+
+function decodeHtmlText(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 10)))
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function normalizeAccountName(value?: string | null): string {
+  if (!value) {
+    return '';
+  }
+
+  const accountName = decodeHtmlText(value.replace(/<[^>]*>/g, ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return accountName === '--' ? '' : accountName;
+}
+
+function extractAccountNameFromHtml(html?: string | null): string {
+  if (!html) {
+    return '';
+  }
+
+  const patterns = [
+    /<[^>]+id=["']js_name["'][^>]*>([\s\S]*?)<\/[^>]+>/i,
+    /<[^>]+class=["'][^"']*profile_nickname[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i,
+    /var\s+nickname\s*=\s*["']([^"']+)["']/i,
+  ];
+
+  for (const pattern of patterns) {
+    const match = html.match(pattern);
+    const accountName = normalizeAccountName(match?.[1]);
+    if (accountName) {
+      return accountName;
+    }
+  }
+
+  return '';
+}
+
 /**
  * Upsert a single article. Returns true if a new row was inserted.
  */
@@ -205,11 +262,12 @@ export function getAllArticleCount(): number {
  */
 export function getArticleAccountSummaries(): ArticleAccountSummaryRow[] {
   const db = getDb();
-  return db
+  const rows = db
     .prepare(
       `WITH article_rows AS (
          SELECT ${EFFECTIVE_FAKEID_SQL} AS fakeid,
                 ${EFFECTIVE_TITLE_SQL} AS title,
+                a.link,
                 a.raw_json,
                 a.create_time
          FROM articles a
@@ -225,6 +283,7 @@ export function getArticleAccountSummaries(): ArticleAccountSummaryRow[] {
        latest_articles AS (
          SELECT a.fakeid,
                 a.title AS latest_title,
+                a.link,
                 COALESCE(
                   NULLIF(json_extract(a.raw_json, '$.accountName'), ''),
                   NULLIF(json_extract(a.raw_json, '$.author_name'), ''),
@@ -235,18 +294,36 @@ export function getArticleAccountSummaries(): ArticleAccountSummaryRow[] {
          GROUP BY a.fakeid
        )
        SELECT s.fakeid,
-              COALESCE(NULLIF(w.nickname, ''), NULLIF(NULLIF(la.raw_author_name, ''), '--'), s.fakeid) AS nickname,
+              COALESCE(w.nickname, '') AS watch_nickname,
               COALESCE(w.round_head_img, '') AS round_head_img,
               s.article_count,
               s.latest_create_time,
               COALESCE(la.latest_title, '') AS latest_title,
-              COALESCE(NULLIF(la.raw_author_name, '--'), '') AS latest_author_name
+              COALESCE(NULLIF(la.raw_author_name, '--'), '') AS raw_author_name,
+              COALESCE(h.html, '') AS latest_html
        FROM article_stats s
        LEFT JOIN latest_articles la ON s.fakeid = la.fakeid
+       LEFT JOIN article_html h ON la.link = h.url
        LEFT JOIN watch_accounts w ON s.fakeid = w.fakeid
        ORDER BY s.latest_create_time DESC`
     )
-    .all() as ArticleAccountSummaryRow[];
+    .all() as ArticleAccountSummarySqlRow[];
+
+  return rows.map(row => {
+    const htmlAccountName = extractAccountNameFromHtml(row.latest_html);
+    const rawAuthorName = normalizeAccountName(row.raw_author_name);
+    const nickname = normalizeAccountName(row.watch_nickname) || htmlAccountName || rawAuthorName || row.fakeid;
+
+    return {
+      fakeid: row.fakeid,
+      nickname,
+      round_head_img: row.round_head_img,
+      article_count: row.article_count,
+      latest_create_time: row.latest_create_time,
+      latest_title: row.latest_title,
+      latest_author_name: htmlAccountName || rawAuthorName,
+    };
+  });
 }
 
 /**

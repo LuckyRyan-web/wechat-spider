@@ -28,13 +28,13 @@ function createArticleWithRawData(fakeid: string, aid: string, createTime: numbe
   };
 }
 
-function insertArticleHtml(getDb: () => any, url: string, fakeid: string, title = 'html-title') {
+function insertArticleHtml(getDb: () => any, url: string, fakeid: string, title = 'html-title', html?: string) {
   getDb()
     .prepare(
       `INSERT INTO article_html (url, fakeid, title, html, fetched_at)
        VALUES (?, ?, ?, ?, ?)`
     )
-    .run(url, fakeid, title, `<p>${title}</p>`, 1710000000);
+    .run(url, fakeid, title, html || `<p>${title}</p>`, 1710000000);
 }
 
 function insertArticleAnalysis(getDb: () => any, url: string, type: string) {
@@ -168,6 +168,44 @@ test('getArticleAccountSummaries uses latest article metadata as readable fallba
         latest_create_time: 1710000100,
         latest_title: '最新文章标题',
         latest_author_name: '可读作者',
+      },
+    ]);
+
+    closeDb();
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('getArticleAccountSummaries uses downloaded HTML account name as readable fallback label', async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'wechat-article-exporter-'));
+  const dbPath = join(tempDir, 'db.sqlite');
+
+  try {
+    const { upsertArticles, getArticleAccountSummaries, getDb, closeDb } = await loadDbModules(dbPath);
+
+    const article = createArticleWithRawData('SINGLE_ARTICLE_FAKEID', 'aid-1', 1710000000, {
+      title: '最新文章标题',
+      author_name: '--',
+    });
+    upsertArticles([article]);
+    insertArticleHtml(
+      getDb,
+      article.link,
+      'real-fakeid',
+      'HTML 标题',
+      '<html><body><span id="js_name"> 字节前端 </span></body></html>'
+    );
+
+    assert.deepEqual(getArticleAccountSummaries(), [
+      {
+        fakeid: 'real-fakeid',
+        nickname: '字节前端',
+        round_head_img: '',
+        article_count: 1,
+        latest_create_time: 1710000000,
+        latest_title: '最新文章标题',
+        latest_author_name: '字节前端',
       },
     ]);
 
