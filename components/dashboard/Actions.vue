@@ -43,38 +43,19 @@ const isCredentialActive = computed(() => credentialState.value === 'active');
     <!--      </UTooltip>-->
     <!--    </li>-->
 
-    <li>
-      <UTooltip text="加入QQ群">
-        <UIcon
-          @click="modal.open(QQGroupModal)"
-          name="i-tdesign:logo-qq-filled"
-          class="size-7 text-zinc-400 hover:text-blue-500 cursor-pointer transition-colors"
-        />
-      </UTooltip>
-    </li>
-
     <!-- Credential -->
     <li>
-      <CredentialsDialog
-        v-model:open="credentialsDialogOpen"
-        v-model:state="credentialState"
-        @update:pending-count="credentialPendingCount = $event"
-      />
+      <CredentialsDialog v-model:open="credentialsDialogOpen" v-model:state="credentialState"
+        @update:pending-count="credentialPendingCount = $event" />
       <UTooltip text="抓取 Credentials">
         <div class="relative">
-          <UIcon
-            @click="credentialsDialogOpen = true"
-            name="i-lucide:dog"
-            :class="[
-              'size-7 cursor-pointer transition-colors',
-              { 'text-zinc-400 hover:text-blue-500': !isCredentialActive },
-              { 'text-green-500 hover:text-green-600': isCredentialActive },
-            ]"
-          />
-          <span
-            v-if="credentialBadgeText"
-            class="absolute -top-1 -right-1 text-[10px] leading-none rounded-full bg-rose-500 text-white px-1.5 py-0.5 min-w-[16px] text-center"
-          >
+          <UIcon @click="credentialsDialogOpen = true" name="i-lucide:dog" :class="[
+            'size-7 cursor-pointer transition-colors',
+            { 'text-zinc-400 hover:text-blue-500': !isCredentialActive },
+            { 'text-green-500 hover:text-green-600': isCredentialActive },
+          ]" />
+          <span v-if="credentialBadgeText"
+            class="absolute -top-1 -right-1 text-[10px] leading-none rounded-full bg-rose-500 text-white px-1.5 py-0.5 min-w-[16px] text-center">
             {{ credentialBadgeText }}
           </span>
         </div>
@@ -84,23 +65,17 @@ const isCredentialActive = computed(() => credentialState.value === 'active');
     <!-- 文档 -->
     <li>
       <UTooltip text="文档">
-        <UIcon
-          name="i-lucide:book-open"
-          @click="gotoLink(docsWebSite)"
-          class="size-7 text-zinc-400 hover:text-blue-500 cursor-pointer transition-colors"
-        />
+        <UIcon name="i-lucide:book-open" @click="gotoLink(docsWebSite)"
+          class="size-7 text-zinc-400 hover:text-blue-500 cursor-pointer transition-colors" />
       </UTooltip>
     </li>
 
     <!-- GitHub -->
-    <li>
+    <!-- <li>
       <UTooltip text="GitHub">
-        <UIcon
-          @click="gotoLink('https://github.com/wechat-article/wechat-article-exporter')"
-          name="i-lucide:github"
-          class="size-7 text-zinc-400 hover:text-blue-500 cursor-pointer transition-colors"
-        />
+        <UIcon @click="gotoLink('https://github.com/wechat-article/wechat-article-exporter')" name="i-lucide:github"
+          class="size-7 text-zinc-400 hover:text-blue-500 cursor-pointer transition-colors" />
       </UTooltip>
-    </li>
+    </li> -->
   </ul>
 </template>

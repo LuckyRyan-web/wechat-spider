@@ -16,7 +16,6 @@ const items = ref<NavItem[]>([
   { name: 'API', icon: 'i-lucide:cable', href: '/dashboard/api' },
   { name: '任务管理', icon: 'i-lucide:list-checks', href: '/dashboard/manage' },
   { name: '设置', icon: 'i-lucide:settings', href: '/dashboard/settings' },
-  { name: '技术支持 & 赞助', icon: 'i-lucide:heart-handshake', href: '/dashboard/support' },
 ]);
 </script>
 
@@ -38,6 +37,7 @@ const items = ref<NavItem[]>([
 .nav-link.router-link-active {
   @apply text-slate-12 dark:text-slate-200 bg-slate-3 dark:bg-slate-800 font-bold;
 }
+
 .nav-link:not(.router-link-active) {
   @apply text-slate-11 dark:text-slate-200 hover:bg-slate-4 dark:hover:bg-slate-800 hover:text-slate-12;
 }
