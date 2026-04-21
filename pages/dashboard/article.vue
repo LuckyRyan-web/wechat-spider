@@ -14,42 +14,33 @@ import type {
 import { AgGridVue } from 'ag-grid-vue3';
 import { defu } from 'defu';
 import type { PreviewArticle } from '#components';
-import { durationToSeconds, formatItemShowType, formatTimeStamp, sleep } from '#shared/utils/helpers';
+import { type ArticleDownloadRow, mapServerArticleRowToDownloadRow } from '#shared/utils/article-download-rows';
+import { durationToSeconds, formatItemShowType, formatTimeStamp } from '#shared/utils/helpers';
 import { validateHTMLContent } from '#shared/utils/html';
+import { buildServerArticleRow } from '#shared/utils/server-articles';
+import {
+  fetchServerArticleAccounts,
+  fetchServerArticles,
+  type ServerArticleAccountRow,
+  saveServerArticles,
+} from '~/apis/server';
 import GridAlbum from '~/components/grid/Album.vue';
 import GridArticleActions from '~/components/grid/ArticleActions.vue';
 import GridCoverTooltip from '~/components/grid/CoverTooltip.vue';
 import GridStatusBar from '~/components/grid/StatusBar.vue';
-import AccountSelectorForArticle from '~/components/selector/AccountSelectorForArticle.vue';
 import { isDev, websiteName } from '~/config';
 import { sharedGridOptions } from '~/config/shared-grid-options';
-import { articleDeleted, getArticleCache, updateArticleStatus } from '~/store/v2/article';
-import { getCommentCache } from '~/store/v2/comment';
 import { getDebugCache } from '~/store/v2/debug';
-import { getHtmlCache } from '~/store/v2/html';
-import { type MpAccount } from '~/store/v2/info';
-import { getMetadataCache, type Metadata } from '~/store/v2/metadata';
+import type { Metadata } from '~/store/v2/metadata';
 import type { Preferences } from '~/types/preferences';
-import type { AppMsgExWithFakeID } from '~/types/types';
-import type { ArticleMetadata } from '~/utils/download/types';
 import { createBooleanColumnFilterParams, createDateColumnFilterParams } from '~/utils/grid';
 
 useHead({
   title: `文章下载 | ${websiteName}`,
 });
 
-// 当前页面的数据模型
-interface Article extends AppMsgExWithFakeID, Partial<ArticleMetadata> {
-  /**
-   * 文章内容是否已下载
-   */
-  contentDownload: boolean;
-
-  /**
-   * 留言内容是否已下载
-   */
-  commentDownload: boolean;
-}
+// 当前页面的数据模型。数据来源是服务端 SQLite，IndexedDB 只作为旧下载器兼容缓存存在。
+type Article = ArticleDownloadRow;
 
 let globalRowData: Article[] = [];
 
@@ -299,6 +290,7 @@ function onGridReady(params: GridReadyEvent) {
   gridApi.value = params.api;
 
   restoreColumnState();
+  gridApi.value.setGridOption('rowData', globalRowData);
 }
 
 function onColumnStateChange() {
@@ -336,41 +328,69 @@ function preview(article: Article) {
 }
 
 const loading = ref(false);
+const accounts = ref<ServerArticleAccountRow[]>([]);
+const accountsLoading = ref(false);
 
 // 只能选择单个账号
-const selectedAccount = ref<MpAccount | undefined>();
+const selectedAccount = ref<ServerArticleAccountRow | undefined>();
 
 watch(selectedAccount, newVal => {
-  switchTableData(newVal!.fakeid).catch(() => {});
+  if (newVal) {
+    switchTableData(newVal.fakeid).catch(() => {});
+  } else {
+    globalRowData = [];
+    gridApi.value?.setGridOption('rowData', globalRowData);
+  }
 });
+
+async function loadAccounts() {
+  accountsLoading.value = true;
+  try {
+    const response = await fetchServerArticleAccounts();
+    accounts.value = response.accounts;
+
+    if (!selectedAccount.value || !accounts.value.some(account => account.fakeid === selectedAccount.value?.fakeid)) {
+      selectedAccount.value = accounts.value[0];
+    }
+
+    if (!selectedAccount.value) {
+      globalRowData = [];
+      gridApi.value?.setGridOption('rowData', globalRowData);
+    }
+  } finally {
+    accountsLoading.value = false;
+  }
+}
+
+async function fetchAllServerArticles(fakeid: string) {
+  const rows = [];
+  const pageSize = 200;
+  let offset = 0;
+  let total = 0;
+
+  do {
+    const response = await fetchServerArticles(fakeid, pageSize, offset);
+    rows.push(...response.articles);
+    total = response.total;
+    offset += response.articles.length;
+    if (response.articles.length === 0) {
+      break;
+    }
+  } while (offset < total);
+
+  return rows;
+}
 
 async function switchTableData(fakeid: string) {
   loading.value = true;
-  const articles: Article[] = [];
-  const data = await getArticleCache(fakeid, Math.floor(Date.now() / 1000));
-  for (const article of data) {
-    const contentDownload = (await getHtmlCache(article.link)) !== undefined;
-    const commentDownload = (await getCommentCache(article.link)) !== undefined;
-    const metadata = await getMetadataCache(article.link);
-    if (metadata) {
-      articles.push({
-        ...metadata,
-        ...article,
-        contentDownload: contentDownload,
-        commentDownload: commentDownload,
-      });
-    } else {
-      articles.push({
-        ...article,
-        contentDownload: contentDownload,
-        commentDownload: commentDownload,
-      });
-    }
+  try {
+    const rows = await fetchAllServerArticles(fakeid);
+    const articles = rows.map(row => mapServerArticleRowToDownloadRow(row));
+    globalRowData = articles.filter(article => (hideDeleted.value ? !article.is_deleted : true));
+    gridApi.value?.setGridOption('rowData', globalRowData);
+  } finally {
+    loading.value = false;
   }
-  await sleep(200);
-  globalRowData = articles.filter(article => (hideDeleted.value ? !article.is_deleted : true));
-  gridApi.value?.setGridOption('rowData', globalRowData);
-  loading.value = false;
 }
 
 function updateRow(article: Article) {
@@ -379,6 +399,20 @@ function updateRow(article: Article) {
     rowNode.updateData(article);
   }
 }
+
+async function persistArticleState(article: Article) {
+  try {
+    await saveServerArticles([buildServerArticleRow(article.fakeid, article, article)]);
+  } catch (error) {
+    console.error('同步文章状态到 SQLite 失败:', error);
+  }
+}
+
+onMounted(() => {
+  loadAccounts().catch(error => {
+    console.error('加载 SQLite 公众号列表失败:', error);
+  });
+});
 
 const selectedArticles = shallowRef<Article[]>([]);
 function onSelectionChanged(event: SelectionChangedEvent) {
@@ -404,12 +438,8 @@ const {
       article.contentDownload = true;
       article._status = '正常';
       updateRow(article);
-
-      updateArticleStatus(url, '正常');
-
-      // 修复之前代码逻辑错误导致的数据库状态被误设置为【已删除】
       article.is_deleted = false;
-      articleDeleted(url, false);
+      void persistArticleState(article);
     } else {
       console.warn(`${url} not found in table data when update contentDownload`);
     }
@@ -419,8 +449,7 @@ const {
     if (article) {
       article._status = status;
       updateRow(article);
-
-      updateArticleStatus(url, status);
+      void persistArticleState(article);
     }
   },
   onDelete(url: string) {
@@ -429,9 +458,7 @@ const {
       article.is_deleted = true;
       article._status = '已删除';
       updateRow(article);
-
-      updateArticleStatus(url, '已删除');
-      articleDeleted(url);
+      void persistArticleState(article);
     }
   },
   onMetadata(url: string, metadata: Metadata) {
@@ -447,14 +474,11 @@ const {
         // 如果同步下载文章内容，则更新相关字段
         article.contentDownload = true;
         article._status = '正常';
-        updateArticleStatus(url, '正常');
-
-        // 修复之前代码逻辑错误导致的数据库状态被误设置为【已删除】
         article.is_deleted = false;
-        articleDeleted(url, false);
       }
 
       updateRow(article);
+      void persistArticleState(article);
     } else {
       console.warn(`${url} not found in table data when update metadata`);
     }
@@ -464,6 +488,7 @@ const {
     if (article) {
       article.commentDownload = true;
       updateRow(article);
+      void persistArticleState(article);
     } else {
       console.warn(`${url} not found in table data when update commentDownload`);
     }
@@ -512,7 +537,34 @@ function copyWechatLink() {
       <header class="flex flex-col items-start lg:flex-row lg:items-center lg:justify-between gap-2 px-3 py-2">
         <div class="flex flex-col xl:flex-row gap-2">
           <div class="flex space-x-3">
-            <AccountSelectorForArticle v-model="selectedAccount" class="w-80" />
+            <USelectMenu
+              v-model="selectedAccount"
+              size="md"
+              color="gray"
+              searchable
+              searchable-placeholder="筛选公众号..."
+              clear-search-on-close
+              :options="accounts"
+              option-attribute="nickname"
+              placeholder="请选择公众号"
+              class="w-80"
+              :loading="accountsLoading"
+            >
+              <template #label>
+                <UAvatar v-if="selectedAccount?.round_head_img" :src="selectedAccount.round_head_img" size="2xs" />
+                <span v-if="selectedAccount" class="max-w-30 line-clamp-1">{{ selectedAccount.nickname }}</span>
+                <span v-if="selectedAccount" class="shrink-0">({{ selectedAccount.article_count }}篇)</span>
+              </template>
+              <template #option="{ option: account }">
+                <UAvatar v-if="account.round_head_img" :src="account.round_head_img" size="sm" />
+                <div>
+                  <p class="text-[16px]">{{ account.nickname }}</p>
+                  <p class="text-gray-500 text-sm">SQLite 文章数: {{ account.article_count }}</p>
+                </div>
+              </template>
+              <template #option-empty="{ query }"> 未找到匹配「{{ query }}」的公众号 </template>
+              <template #empty> 暂无已爬取文章，请先抓取或添加单篇文章 </template>
+            </USelectMenu>
           </div>
         </div>
         <div class="flex items-center space-x-2">

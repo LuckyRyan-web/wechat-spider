@@ -9,6 +9,7 @@
 <script setup lang="ts">
 import { parseCgiDataNew } from '#shared/utils/html';
 import { renderHTMLFromCgiDataNew } from '#shared/utils/renderer';
+import { fetchServerArticleHtml } from '~/apis/server';
 import HtmlRenderer from '~/components/preview/HtmlRenderer.vue';
 import toastFactory from '~/composables/toast';
 import usePreferences from '~/composables/usePreferences';
@@ -28,20 +29,38 @@ const isOpen = ref(false);
 const articleHtml = ref('');
 
 async function open(article: AppMsgEx) {
-  const htmlAsset = await getHtmlCache(article.link);
-  if (htmlAsset) {
+  const htmlAsset = await getPreviewHtml(article);
+  if (htmlAsset.html) {
     isOpen.value = true;
-    const rawHtml = await htmlAsset.file.text();
-    const cgiData = await parseCgiDataNew(rawHtml);
-    console.log(cgiData);
+    const cgiData = await parseCgiDataNew(htmlAsset.html);
 
     // articleHtml.value = await normalizeHtmlForPreview(htmlAsset, rawHtml);
-    articleHtml.value = await renderHTMLFromCgiDataNew(
-      cgiData,
-      (preferences.value as Preferences).exportConfig.exportHtmlIncludeComments
-    );
+    articleHtml.value = cgiData
+      ? await renderHTMLFromCgiDataNew(
+          cgiData,
+          (preferences.value as Preferences).exportConfig.exportHtmlIncludeComments
+        )
+      : htmlAsset.html;
   } else {
     toast.warning('文章预览失败', `文章【${article.title}】还未拉取文章内容`);
+  }
+}
+
+async function getPreviewHtml(article: AppMsgEx): Promise<{ html: string; title: string; url: string }> {
+  try {
+    const serverHtml = await fetchServerArticleHtml(article.link);
+    return {
+      html: serverHtml.html,
+      title: serverHtml.title || article.title,
+      url: serverHtml.url,
+    };
+  } catch {
+    const localHtml = await getHtmlCache(article.link);
+    return {
+      html: localHtml ? await localHtml.file.text() : '',
+      title: localHtml?.title || article.title,
+      url: localHtml?.url || article.link,
+    };
   }
 }
 
