@@ -57,6 +57,14 @@ export interface ServerArticleHtmlRow {
   fetched_at: number;
 }
 
+export type ServerArticleHtmlFetchStatus = 'Success' | 'Deleted' | 'Exception' | 'Error';
+
+export interface ServerArticleHtmlFetchResponse {
+  success: boolean;
+  status: ServerArticleHtmlFetchStatus;
+  comment_id: string | null;
+}
+
 export interface SaveServerArticleHtmlOptions {
   fakeid?: string;
   title?: string;
@@ -214,6 +222,22 @@ export async function saveServerArticleHtml(
       fakeid: options.fakeid || getFallbackFakeid(url),
       title: options.title || '',
       fetched_at: options.fetchedAt || Math.floor(Date.now() / 1000),
+    },
+  });
+}
+
+/**
+ * 由服务端 Node 直接抓取文章 HTML 并写入 SQLite
+ */
+export async function fetchAndSaveServerArticleHtml(
+  article: Pick<ServerArticleRow, 'link' | 'fakeid' | 'title'>
+): Promise<ServerArticleHtmlFetchResponse> {
+  return $fetch<ServerArticleHtmlFetchResponse>('/api/articles/html/fetch', {
+    method: 'POST',
+    body: {
+      url: article.link,
+      fakeid: article.fakeid,
+      title: article.title,
     },
   });
 }

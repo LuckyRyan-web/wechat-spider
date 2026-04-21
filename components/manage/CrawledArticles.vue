@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { buildHtmlDownloadLabel, getArticlesMissingHtml } from '#shared/utils/crawled-article-download';
+import { formatElapsedTime } from '#shared/utils/helpers';
 import { parseCgiDataNew } from '#shared/utils/html';
 import { renderHTMLFromCgiDataNew } from '#shared/utils/renderer';
 import {
@@ -14,6 +16,11 @@ import {
 } from '~/apis/server';
 import HtmlRenderer from '~/components/preview/HtmlRenderer.vue';
 import toastFactory from '~/composables/toast';
+import { CrawledHtmlDownloader } from '~/utils/download/CrawledHtmlDownloader';
+import { CrawledHtmlExporter } from '~/utils/download/CrawledHtmlExporter';
+import { CrawledMarkdownExporter, type CrawledMarkdownExportMode } from '~/utils/download/CrawledMarkdownExporter';
+import { CrawledPdfExporter } from '~/utils/download/CrawledPdfExporter';
+import type { DownloaderStatus } from '~/utils/download/types';
 
 const ALL_ACCOUNTS_VALUE = '__all__';
 
@@ -28,6 +35,14 @@ const loading = ref(false);
 const accountsLoading = ref(false);
 const deletingLinks = ref<string[]>([]);
 const bulkDeleting = ref(false);
+const htmlDownloading = ref(false);
+const htmlDownloadCompleted = ref(0);
+const htmlDownloadTotal = ref(0);
+const htmlDownloadingLinks = ref<string[]>([]);
+const markdownExporting = ref(false);
+const markdownExportPhase = ref('导出中');
+const markdownExportCompleted = ref(0);
+const markdownExportTotal = ref(0);
 const toast = toastFactory();
 
 // Preview state
@@ -53,6 +68,22 @@ const columns = [
 const selectedQueryFakeid = computed(() => (selectedFakeid.value === ALL_ACCOUNTS_VALUE ? '' : selectedFakeid.value));
 const totalAccountArticles = computed(() => accounts.value.reduce((sum, account) => sum + account.article_count, 0));
 const selectedArticleLinks = computed(() => selectedArticles.value.map(article => article.link));
+const selectedMissingHtmlArticles = computed(() => getArticlesMissingHtml(selectedArticles.value));
+const selectedContentNotDownloadedCount = computed(() => selectedMissingHtmlArticles.value.length);
+const htmlDownloadLabel = computed(() =>
+  buildHtmlDownloadLabel(htmlDownloading.value, htmlDownloadCompleted.value, htmlDownloadTotal.value)
+);
+const markdownExportLabel = computed(() => {
+  if (!markdownExporting.value) {
+    return '导出';
+  }
+
+  if (markdownExportTotal.value <= 0) {
+    return markdownExportPhase.value;
+  }
+
+  return `${markdownExportPhase.value} ${markdownExportCompleted.value}/${markdownExportTotal.value}`;
+});
 const accountOptions = computed(() => [
   {
     label: `全部公众号${totalAccountArticles.value ? `（${totalAccountArticles.value} 篇）` : ''}`,
@@ -207,6 +238,234 @@ async function deleteSelectedArticles() {
   }
 }
 
+function isArticleHtmlDownloading(link: string) {
+  return htmlDownloadingLinks.value.includes(link);
+}
+
+function markArticleHtmlDownloaded(link: string) {
+  articles.value = articles.value.map(article => (article.link === link ? { ...article, has_html: 1 } : article));
+  selectedArticles.value = selectedArticles.value.map(article =>
+    article.link === link ? { ...article, has_html: 1 } : article
+  );
+}
+
+async function downloadMissingHtml(targetArticles: ServerArticleRow[]) {
+  if (htmlDownloading.value) {
+    toast.info('提示', '已有 HTML 下载任务正在运行');
+    return;
+  }
+
+  const missingArticles = getArticlesMissingHtml(targetArticles);
+  if (missingArticles.length === 0) {
+    toast.info('无需下载', '选中文章都已经有 HTML 正文缓存');
+    return;
+  }
+
+  const downloader = new CrawledHtmlDownloader(missingArticles);
+  htmlDownloading.value = true;
+  htmlDownloadingLinks.value = missingArticles.map(article => article.link);
+
+  downloader.on('download:begin', () => {
+    htmlDownloadCompleted.value = 0;
+    htmlDownloadTotal.value = missingArticles.length;
+  });
+  downloader.on('download:progress', (url: string, success: boolean, status: DownloaderStatus) => {
+    htmlDownloadCompleted.value = status.completed.length;
+    htmlDownloadTotal.value = missingArticles.length;
+
+    if (success) {
+      markArticleHtmlDownloaded(url);
+    }
+  });
+  downloader.on('download:deleted', (url: string) => {
+    console.warn(`[CrawledArticles] article deleted while downloading html: ${url}`);
+  });
+  downloader.on('download:exception', (url: string, message: string) => {
+    console.warn(`[CrawledArticles] article html download exception: ${url}`, message);
+  });
+  downloader.on('download:finish', async (seconds: number, status: DownloaderStatus) => {
+    toast.success(
+      'HTML 下载完成',
+      `耗时 ${formatElapsedTime(seconds)}，成功:${status.completed.length}，失败:${status.failed.length}，已删除:${status.deleted.length}`
+    );
+  });
+
+  try {
+    await downloader.startDownload();
+    await loadAccounts();
+    await loadArticles();
+  } catch (err: any) {
+    console.error('[CrawledArticles] download html failed:', err?.message);
+    toast.error('HTML 下载失败', err?.data?.statusMessage || err?.message || '下载 HTML 正文时出错');
+  } finally {
+    htmlDownloading.value = false;
+    htmlDownloadingLinks.value = [];
+    htmlDownloadCompleted.value = 0;
+    htmlDownloadTotal.value = 0;
+    downloader.removeAllListeners();
+  }
+}
+
+async function downloadSelectedMissingHtml() {
+  if (selectedArticles.value.length === 0) {
+    toast.info('提示', '请先勾选要下载 HTML 的文章');
+    return;
+  }
+
+  await downloadMissingHtml(selectedArticles.value);
+}
+
+async function exportSelectedMarkdown(mode: CrawledMarkdownExportMode) {
+  if (selectedArticles.value.length === 0) {
+    toast.info('提示', '请先勾选要导出的文章');
+    return;
+  }
+
+  if (selectedContentNotDownloadedCount.value > 0) {
+    toast.warning(
+      '提示',
+      `有 ${selectedContentNotDownloadedCount.value} 篇文章尚未下载 HTML 正文，请先抓取内容后再导出`
+    );
+    return;
+  }
+
+  const exporter = new CrawledMarkdownExporter(selectedArticleLinks.value);
+  exporter.on('export:begin', () => {
+    markdownExportPhase.value = '准备导出';
+    markdownExportCompleted.value = 0;
+    markdownExportTotal.value = 0;
+  });
+  exporter.on('export:total', (total: number) => {
+    markdownExportPhase.value = '写入中';
+    markdownExportCompleted.value = 0;
+    markdownExportTotal.value = total;
+  });
+  exporter.on('export:download', (total: number) => {
+    if (mode === 'local' && total > 0) {
+      markdownExportPhase.value = '图片下载中';
+      markdownExportCompleted.value = 0;
+      markdownExportTotal.value = total;
+    }
+  });
+  exporter.on(
+    'export:download:progress',
+    (_url: string, _success: boolean, status: { completed: string[]; total: number }) => {
+      if (mode === 'local') {
+        markdownExportCompleted.value = status.completed.length;
+        markdownExportTotal.value = status.total;
+      }
+    }
+  );
+  exporter.on('export:progress', (completed: number) => {
+    markdownExportPhase.value = '写入中';
+    markdownExportCompleted.value = completed;
+    markdownExportTotal.value = selectedArticles.value.length;
+  });
+
+  markdownExporting.value = true;
+  try {
+    const exported = await exporter.startExport(mode);
+    if (exported) {
+      toast.success('Markdown 导出完成', mode === 'local' ? '已导出 Markdown 和本地图片资源' : '已导出 Markdown');
+    }
+  } catch (err: any) {
+    console.error('[CrawledArticles] export markdown failed:', err?.message);
+    toast.error('导出失败', err?.data?.statusMessage || err?.message || '导出 Markdown 时出错');
+  } finally {
+    markdownExporting.value = false;
+  }
+}
+
+async function exportSelectedHtml() {
+  if (selectedArticles.value.length === 0) {
+    toast.info('提示', '请先勾选要导出的文章');
+    return;
+  }
+
+  if (selectedContentNotDownloadedCount.value > 0) {
+    toast.warning(
+      '提示',
+      `有 ${selectedContentNotDownloadedCount.value} 篇文章尚未下载 HTML 正文，请先抓取内容后再导出`
+    );
+    return;
+  }
+
+  const exporter = new CrawledHtmlExporter(selectedArticleLinks.value);
+  exporter.on('export:begin', () => {
+    markdownExportPhase.value = '准备导出';
+    markdownExportCompleted.value = 0;
+    markdownExportTotal.value = 0;
+  });
+  exporter.on('export:total', (total: number) => {
+    markdownExportPhase.value = '写入中';
+    markdownExportCompleted.value = 0;
+    markdownExportTotal.value = total;
+  });
+  exporter.on('export:progress', (completed: number) => {
+    markdownExportPhase.value = '写入中';
+    markdownExportCompleted.value = completed;
+    markdownExportTotal.value = selectedArticles.value.length;
+  });
+
+  markdownExporting.value = true;
+  try {
+    const exported = await exporter.startExport();
+    if (exported) {
+      toast.success('HTML 导出完成', '已从 SQLite 正文缓存导出 HTML 文件');
+    }
+  } catch (err: any) {
+    console.error('[CrawledArticles] export html failed:', err?.message);
+    toast.error('导出失败', err?.data?.statusMessage || err?.message || '导出 HTML 时出错');
+  } finally {
+    markdownExporting.value = false;
+  }
+}
+
+async function exportSelectedPdf() {
+  if (selectedArticles.value.length === 0) {
+    toast.info('提示', '请先勾选要导出的文章');
+    return;
+  }
+
+  if (selectedContentNotDownloadedCount.value > 0) {
+    toast.warning(
+      '提示',
+      `有 ${selectedContentNotDownloadedCount.value} 篇文章尚未下载 HTML 正文，请先抓取内容后再导出`
+    );
+    return;
+  }
+
+  const exporter = new CrawledPdfExporter(selectedArticleLinks.value);
+  exporter.on('export:begin', () => {
+    markdownExportPhase.value = '准备导出';
+    markdownExportCompleted.value = 0;
+    markdownExportTotal.value = 0;
+  });
+  exporter.on('export:total', (total: number) => {
+    markdownExportPhase.value = '渲染中';
+    markdownExportCompleted.value = 0;
+    markdownExportTotal.value = total;
+  });
+  exporter.on('export:progress', (completed: number) => {
+    markdownExportPhase.value = '渲染中';
+    markdownExportCompleted.value = completed;
+    markdownExportTotal.value = selectedArticles.value.length;
+  });
+
+  markdownExporting.value = true;
+  try {
+    const exported = await exporter.startExport();
+    if (exported) {
+      toast.success('PDF 导出已打开', '请在浏览器打印窗口中选择“另存为 PDF”');
+    }
+  } catch (err: any) {
+    console.error('[CrawledArticles] export pdf failed:', err?.message);
+    toast.error('导出失败', err?.data?.statusMessage || err?.message || '导出 PDF 时出错');
+  } finally {
+    markdownExporting.value = false;
+  }
+}
+
 const analysisLabels: Record<string, string> = {
   summary: '摘要',
   classification: '分类',
@@ -253,11 +512,46 @@ onMounted(() => {
       </div>
       <div class="flex items-center gap-2">
         <UButton
+          v-if="selectedMissingHtmlArticles.length > 0"
+          color="blue"
+          variant="soft"
+          size="xs"
+          icon="i-lucide:download"
+          :disabled="loading || markdownExporting"
+          :loading="htmlDownloading"
+          @click="downloadSelectedMissingHtml"
+        >
+          {{ htmlDownloadLabel }}
+        </UButton>
+        <ButtonGroup
+          :items="[
+            { label: 'HTML', event: 'export-html' },
+            { label: 'PDF', event: 'export-pdf' },
+            { label: 'Markdown', event: 'export-markdown' },
+            { label: 'Markdown + 图片资源', event: 'export-markdown-local' },
+          ]"
+          @export-html="exportSelectedHtml"
+          @export-pdf="exportSelectedPdf"
+          @export-markdown="exportSelectedMarkdown('remote')"
+          @export-markdown-local="exportSelectedMarkdown('local')"
+        >
+          <UButton
+            color="white"
+            variant="solid"
+            size="xs"
+            icon="i-lucide:download"
+            :disabled="selectedArticles.length === 0 || loading || htmlDownloading"
+            :loading="markdownExporting"
+            :label="markdownExportLabel"
+            trailing-icon="i-heroicons-chevron-down-20-solid"
+          />
+        </ButtonGroup>
+        <UButton
           color="rose"
           variant="soft"
           size="xs"
           icon="i-lucide:trash-2"
-          :disabled="selectedArticles.length === 0 || loading"
+          :disabled="selectedArticles.length === 0 || loading || htmlDownloading"
           :loading="bulkDeleting"
           @click="deleteSelectedArticles"
         >
@@ -289,9 +583,22 @@ onMounted(() => {
       </template>
 
       <template #has_html-data="{ row }">
-        <UBadge :color="row.has_html ? 'green' : 'gray'" variant="subtle" size="xs">
-          {{ row.has_html ? '已下载' : '未下载' }}
-        </UBadge>
+        <div class="flex items-center gap-2">
+          <UBadge :color="row.has_html ? 'green' : 'gray'" variant="subtle" size="xs">
+            {{ row.has_html ? '已下载' : '未下载' }}
+          </UBadge>
+          <UButton
+            v-if="!row.has_html"
+            size="2xs"
+            variant="ghost"
+            icon="i-lucide:download"
+            :loading="isArticleHtmlDownloading(row.link)"
+            :disabled="htmlDownloading && !isArticleHtmlDownloading(row.link)"
+            @click="downloadMissingHtml([row])"
+          >
+            下载
+          </UButton>
+        </div>
       </template>
 
       <template #actions-data="{ row }">
@@ -328,7 +635,7 @@ onMounted(() => {
             color="rose"
             icon="i-lucide:trash-2"
             :loading="deletingLinks.includes(row.link)"
-            :disabled="bulkDeleting"
+            :disabled="bulkDeleting || htmlDownloading"
             @click="deleteArticle(row)"
           >
             删除
