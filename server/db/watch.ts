@@ -1,4 +1,4 @@
-import { getDb } from './index';
+import { getDb } from './index.ts';
 
 export interface WatchAccountRow {
   fakeid: string;
@@ -22,7 +22,7 @@ export function upsertWatchAccount(account: WatchAccountRow): void {
        enabled = excluded.enabled,
        crawl_cron = excluded.crawl_cron,
        analyze_cron = excluded.analyze_cron,
-       updated_at = excluded.updated_at`,
+       updated_at = excluded.updated_at`
   ).run(account);
 }
 
@@ -51,6 +51,6 @@ export function setWatchAccountEnabled(fakeid: string, enabled: boolean): void {
   db.prepare('UPDATE watch_accounts SET enabled = ?, updated_at = ? WHERE fakeid = ?').run(
     enabled ? 1 : 0,
     Math.floor(Date.now() / 1000),
-    fakeid,
+    fakeid
   );
 }

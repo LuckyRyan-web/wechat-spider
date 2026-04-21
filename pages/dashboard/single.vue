@@ -16,6 +16,15 @@ import dayjs from 'dayjs';
 import { defu } from 'defu';
 import { onMounted } from 'vue';
 import { formatTimeStamp } from '#shared/utils/helpers';
+import { buildServerArticleRow } from '#shared/utils/server-articles';
+import {
+  deleteServerArticle,
+  deleteServerArticleHtml,
+  fetchServerArticleHtml,
+  fetchSingleServerArticles,
+  type ServerSingleArticleRow,
+  saveServerArticles,
+} from '~/apis/server';
 import GridArticleActions from '~/components/grid/ArticleActions.vue';
 import GridLoading from '~/components/grid/Loading.vue';
 import GridNoRows from '~/components/grid/NoRows.vue';
@@ -23,10 +32,9 @@ import PreviewArticle from '~/components/preview/Article.vue';
 import toastFactory from '~/composables/toast';
 import { websiteName } from '~/config';
 import { sharedGridOptions } from '~/config/shared-grid-options';
-import { articleDeleted, updateArticleFakeid, updateArticleStatus } from '~/store/v2/article';
 import { db } from '~/store/v2/db';
 import { getHtmlCache } from '~/store/v2/html';
-import type { Metadata } from '~/store/v2/metadata';
+import { type Metadata, updateMetadataCache } from '~/store/v2/metadata';
 import type { Preferences } from '~/types/preferences';
 import type { AppMsgExWithFakeID } from '~/types/types';
 import type { ArticleMetadata } from '~/utils/download/types';
@@ -56,15 +64,13 @@ interface SingleArticleRow extends Partial<ArticleMetadata> {
   is_deleted: boolean;
 }
 
+const SINGLE_ARTICLE_FAKEID = 'SINGLE_ARTICLE_FAKEID';
+
 const preferences = usePreferences();
 
 const toast = toastFactory();
 const inputUrl = ref('');
-
-const globalRowData = useLocalStorage<SingleArticleRow[]>('single-article:rows', []);
-if (!globalRowData.value) {
-  globalRowData.value = [];
-}
+const globalRowData = ref<SingleArticleRow[]>([]);
 
 const columnDefs = ref<ColDef[]>([
   {
@@ -195,7 +201,7 @@ const columnDefs = ref<ColDef[]>([
     cellRenderer: GridArticleActions,
     cellRendererParams: {
       onPreview: (params: ICellRendererParams) => {
-        previewRow(params.data as SingleArticleRow);
+        void previewRow(params.data as SingleArticleRow);
       },
       onGotoLink: (params: ICellRendererParams) => {
         window.open(params.value as string, '_blank', 'noopener');
@@ -232,6 +238,7 @@ function refreshGrid() {
 
 function onGridReady(event: GridReadyEvent) {
   gridApi.value = event.api;
+  refreshGrid();
 }
 
 function onFilterChanged(event: FilterChangedEvent) {
@@ -245,12 +252,6 @@ watch(
   },
   { deep: true }
 );
-
-onMounted(() => {
-  globalRowData.value.forEach(row => {
-    upsertArticleStub(row);
-  });
-});
 
 function normalizeUrl(url: string) {
   const trimmed = url.trim();
@@ -267,11 +268,132 @@ function normalizeUrl(url: string) {
 function parseUrlParams(url: string) {
   const parsed = new URL(url);
   const params = parsed.searchParams;
-  const fakeid = params.get('__biz') || 'SINGLE_ARTICLE_FAKEID';
+  const fakeid = params.get('__biz') || SINGLE_ARTICLE_FAKEID;
   const mid = params.get('mid') || params.get('appmsgid') || `${Date.now()}`;
   const idx = params.get('idx') || params.get('itemidx') || '1';
   return { fakeid, mid: Number(mid), idx: Number(idx) || 1 };
 }
+
+function hasStoredMetadata(row: Partial<ArticleMetadata>) {
+  return ['readNum', 'oldLikeNum', 'shareNum', 'likeNum', 'commentNum'].some(key => {
+    return typeof row[key as keyof ArticleMetadata] === 'number';
+  });
+}
+
+function resolveArticleTitle(...titles: Array<string | undefined>) {
+  return titles.find(title => title && title !== '未命名文章') || titles.find(Boolean) || '未命名文章';
+}
+
+function parseSingleArticleRaw(rawJson: string): Partial<SingleArticleRow> {
+  try {
+    return JSON.parse(rawJson) as Partial<SingleArticleRow>;
+  } catch (error) {
+    console.warn('解析单篇文章 raw_json 失败:', error);
+    return {};
+  }
+}
+
+function mapServerRowToSingleArticleRow(row: ServerSingleArticleRow): SingleArticleRow {
+  const raw = parseSingleArticleRaw(row.raw_json);
+  const { mid, idx } = parseUrlParams(row.link);
+
+  return {
+    id: raw.id || row.id,
+    fakeid: row.fakeid,
+    link: row.link,
+    title: resolveArticleTitle(row.title, raw.title),
+    author_name: raw.author_name || '--',
+    digest: raw.digest || row.digest || '',
+    cover: raw.cover || row.cover || '',
+    create_time: raw.create_time || row.create_time || 0,
+    update_time: raw.update_time || row.update_time || 0,
+    appmsgid: raw.appmsgid || mid,
+    itemidx: raw.itemidx || idx,
+    aid: row.aid,
+    contentDownload: Boolean(raw.contentDownload || row.has_html),
+    commentDownload: Boolean(raw.commentDownload),
+    accountName: raw.accountName || null,
+    _status: raw._status || '',
+    is_deleted: Boolean(row.is_deleted),
+    ...(hasStoredMetadata(raw)
+      ? {
+          readNum: raw.readNum,
+          oldLikeNum: raw.oldLikeNum,
+          shareNum: raw.shareNum,
+          likeNum: raw.likeNum,
+          commentNum: raw.commentNum,
+        }
+      : {}),
+  };
+}
+
+async function ensureLocalHtmlCache(row: SingleArticleRow) {
+  const cached = await getHtmlCache(row.link);
+  if (cached || !row.contentDownload) {
+    return cached;
+  }
+
+  try {
+    const serverHtml = await fetchServerArticleHtml(row.link);
+    const htmlAsset = {
+      fakeid: serverHtml.fakeid || row.fakeid,
+      url: serverHtml.url,
+      title: serverHtml.title || row.title,
+      file: new Blob([serverHtml.html], { type: 'text/html' }),
+      commentID: null,
+    };
+    await db.html.put(htmlAsset);
+    return htmlAsset;
+  } catch (error) {
+    console.error('从服务端恢复单篇文章 HTML 失败:', error);
+    return undefined;
+  }
+}
+
+async function hydrateLocalCachesFromServerRow(row: SingleArticleRow) {
+  await upsertSingleArticleLocally(row);
+
+  if (hasStoredMetadata(row)) {
+    await updateMetadataCache({
+      fakeid: row.fakeid,
+      url: row.link,
+      title: row.title,
+      readNum: row.readNum ?? 0,
+      oldLikeNum: row.oldLikeNum ?? 0,
+      shareNum: row.shareNum ?? 0,
+      likeNum: row.likeNum ?? 0,
+      commentNum: row.commentNum ?? 0,
+    });
+  }
+
+  if (row.contentDownload) {
+    await ensureLocalHtmlCache(row);
+  }
+}
+
+async function loadSingleArticleRows() {
+  const rows: SingleArticleRow[] = [];
+  const pageSize = 200;
+  let offset = 0;
+  let total = 0;
+
+  do {
+    const response = await fetchSingleServerArticles(pageSize, offset);
+    total = response.total;
+    rows.push(...response.articles.map(item => mapServerRowToSingleArticleRow(item)));
+    offset += response.articles.length;
+  } while (offset < total);
+
+  globalRowData.value = rows;
+  await Promise.allSettled(rows.map(row => hydrateLocalCachesFromServerRow(row)));
+}
+
+onMounted(() => {
+  loadSingleArticleRows().catch(error => {
+    console.error('加载单篇文章列表失败:', error);
+    toast.error('加载失败', '读取服务端单篇文章列表失败');
+  });
+});
 
 function createRow(url: string): SingleArticleRow {
   const { fakeid, mid, idx } = parseUrlParams(url);
@@ -310,7 +432,7 @@ async function addArticle() {
     }
     const row = createRow(normalized);
     globalRowData.value = [row, ...globalRowData.value];
-    await upsertArticleStub(row);
+    await persistSingleArticleRow(row);
     refreshGrid();
     inputUrl.value = '';
     await downloadRows([row], { silent: true });
@@ -322,7 +444,7 @@ async function addArticle() {
 function buildVirtualArticle(row: SingleArticleRow): AppMsgExWithFakeID {
   return {
     fakeid: row.fakeid,
-    _status: '',
+    _status: row._status || '',
     aid: row.aid,
     album_id: '',
     appmsg_album_infos: [],
@@ -338,7 +460,7 @@ function buildVirtualArticle(row: SingleArticleRow): AppMsgExWithFakeID {
     create_time: row.create_time,
     digest: row.digest,
     has_red_packet_cover: 0,
-    is_deleted: false,
+    is_deleted: row.is_deleted,
     is_pay_subscribe: 0,
     item_show_type: 0,
     itemidx: row.itemidx,
@@ -355,8 +477,31 @@ function buildVirtualArticle(row: SingleArticleRow): AppMsgExWithFakeID {
   };
 }
 
-function upsertArticleStub(row: SingleArticleRow) {
-  return db.article.put(buildVirtualArticle(row), `${row.fakeid}:${row.aid}`);
+async function syncSingleArticleToServer(row: SingleArticleRow, article: AppMsgExWithFakeID) {
+  try {
+    await saveServerArticles([buildServerArticleRow(row.fakeid, article, row)]);
+  } catch (error) {
+    console.error('写入服务端单篇文章缓存失败:', error);
+  }
+}
+
+async function upsertSingleArticleLocally(row: SingleArticleRow, previousFakeid = row.fakeid) {
+  const article = buildVirtualArticle(row);
+  const key = `${row.fakeid}:${row.aid}`;
+  const previousKey = `${previousFakeid}:${row.aid}`;
+
+  await db.transaction('rw', 'article', async () => {
+    if (previousKey !== key) {
+      await db.article.delete(previousKey);
+    }
+    await db.article.put(article, key);
+  });
+}
+
+async function persistSingleArticleRow(row: SingleArticleRow, previousFakeid = row.fakeid) {
+  const article = buildVirtualArticle(row);
+  await upsertSingleArticleLocally(row, previousFakeid);
+  await syncSingleArticleToServer(row, article);
 }
 
 function getSelectedRows(): SingleArticleRow[] {
@@ -391,10 +536,11 @@ const {
   onFakeID(url: string, fakeid: string) {
     const article = globalRowData.value.find(article => article.link === url);
     if (article) {
+      const previousFakeid = article.fakeid;
       article.fakeid = fakeid;
       updateRow(article);
 
-      updateArticleFakeid(url, fakeid);
+      void persistSingleArticleRow(article, previousFakeid);
     }
   },
   async onContent(url: string) {
@@ -402,13 +548,8 @@ const {
     if (article) {
       article.contentDownload = true;
       article._status = '正常';
-      await updateRowFromHtml(article);
-
-      await updateArticleStatus(url, '正常');
-
-      // 修复之前代码逻辑错误导致的数据库状态被误设置为【已删除】
       article.is_deleted = false;
-      await articleDeleted(url, false);
+      await updateRowFromHtml(article);
 
       updateRow(article);
     } else {
@@ -421,7 +562,7 @@ const {
       article._status = status;
       updateRow(article);
 
-      updateArticleStatus(url, status);
+      void persistSingleArticleRow(article);
     }
   },
   onDelete(url: string) {
@@ -431,8 +572,7 @@ const {
       article._status = '已删除';
       updateRow(article);
 
-      updateArticleStatus(url, '已删除');
-      articleDeleted(url);
+      void persistSingleArticleRow(article);
     }
   },
   onMetadata(url: string, metadata: Metadata) {
@@ -448,14 +588,11 @@ const {
         // 如果同步下载文章内容，则更新相关字段
         article.contentDownload = true;
         article._status = '正常';
-        updateArticleStatus(url, '正常');
-
-        // 修复之前代码逻辑错误导致的数据库状态被误设置为【已删除】
         article.is_deleted = false;
-        articleDeleted(url, false);
       }
 
       updateRow(article);
+      void persistSingleArticleRow(article);
     } else {
       console.warn(`${url} not found in table data when update metadata`);
     }
@@ -465,6 +602,7 @@ const {
     if (article) {
       article.commentDownload = true;
       updateRow(article);
+      void persistSingleArticleRow(article);
     } else {
       console.warn(`${url} not found in table data when update commentDownload`);
     }
@@ -483,7 +621,7 @@ async function downloadRows(targetRows: SingleArticleRow[], options: { silent?: 
   await Promise.all(
     targetRows.map(async row => {
       updateRow(row);
-      await upsertArticleStub(row);
+      await persistSingleArticleRow(row);
     })
   );
 
@@ -492,7 +630,7 @@ async function downloadRows(targetRows: SingleArticleRow[], options: { silent?: 
 }
 
 async function updateRowFromHtml(row: SingleArticleRow) {
-  const cache = await getHtmlCache(row.link);
+  const cache = await ensureLocalHtmlCache(row);
   if (!cache) return;
   const html = await cache.file.text();
   const parser = new DOMParser();
@@ -517,33 +655,24 @@ async function updateRowFromHtml(row: SingleArticleRow) {
 
   if (ctMatch?.groups?.ts) {
     row.update_time = Number(ctMatch.groups.ts);
+    row.create_time = row.update_time;
   } else if (publishText) {
     const parsed = dayjs(publishText);
     if (parsed.isValid()) {
       row.update_time = parsed.unix();
+      row.create_time = row.update_time;
     }
   }
 
-  await db.article.put(
-    {
-      ...buildVirtualArticle(row),
-      digest: row.digest,
-      cover: cover,
-      cover_img: cover,
-      pic_cdn_url_1_1: cover,
-      pic_cdn_url_3_4: cover,
-      pic_cdn_url_16_9: cover,
-      pic_cdn_url_235_1: cover,
-    },
-    `${row.fakeid}:${row.aid}`
-  );
+  await persistSingleArticleRow(row);
 }
 
-function previewRow(row: SingleArticleRow) {
+async function previewRow(row: SingleArticleRow) {
   if (!row.contentDownload) {
     toast.warning('提示', '请先抓取该文章内容');
     return;
   }
+  await ensureLocalHtmlCache(row);
   const article = buildVirtualArticle(row) as AppMsgExWithFakeID;
   previewArticleRef.value?.open(article);
 }
@@ -558,9 +687,15 @@ const {
 
 async function deleteRowData(row: SingleArticleRow) {
   const key = `${row.fakeid}:${row.aid}`;
-  await db.transaction('rw', ['article', 'html'], async () => {
+
+  await Promise.all([deleteServerArticle(row.link), deleteServerArticleHtml(row.link)]);
+
+  await db.transaction('rw', ['article', 'comment', 'comment_reply', 'html', 'metadata'], async () => {
     await db.article.delete(key);
+    await db.comment.delete(row.link);
+    await db.comment_reply.where('url').equals(row.link).delete();
     await db.html.delete(row.link);
+    await db.metadata.delete(row.link);
   });
 }
 

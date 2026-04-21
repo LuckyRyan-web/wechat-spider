@@ -1,5 +1,6 @@
 import { request } from '#shared/utils/request';
-import { type ServerArticleRow, saveServerArticles } from '~/apis/server';
+import { buildServerArticleRows } from '#shared/utils/server-articles';
+import { saveServerArticles } from '~/apis/server';
 import { ACCOUNT_LIST_PAGE_SIZE, ARTICLE_LIST_PAGE_SIZE } from '~/config';
 import { updateArticleCache } from '~/store/v2/article';
 import { type MpAccount, updateLastUpdateTime } from '~/store/v2/info';
@@ -17,22 +18,6 @@ import type {
 
 const loginAccount = useLoginAccount();
 const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
-
-function buildServerArticleRows(fakeid: string, articles: AppMsgEx[]): ServerArticleRow[] {
-  return articles.map(article => ({
-    id: `${fakeid}:${article.aid}`,
-    fakeid,
-    aid: article.aid,
-    title: article.title || '',
-    link: article.link || '',
-    digest: article.digest || '',
-    cover: article.cover || '',
-    create_time: article.create_time || 0,
-    update_time: article.update_time || 0,
-    is_deleted: article.is_deleted ? 1 : 0,
-    raw_json: JSON.stringify(article),
-  }));
-}
 
 /**
  * 获取文章列表

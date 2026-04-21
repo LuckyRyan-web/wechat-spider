@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { getAddableWatchAccountCandidates } from '#shared/utils/watch-accounts';
+import { fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
 import toastFactory from '~/composables/toast';
 
 interface WatchAccount {
@@ -16,8 +18,17 @@ const accounts = ref<WatchAccount[]>([]);
 const loading = ref(false);
 const triggerLoading = ref<string | null>(null);
 const saveLoading = ref(false);
+const addLoading = ref(false);
+const candidateLoading = ref(false);
 const toggleLoading = ref<string | null>(null);
+const addOpen = ref(false);
 const editOpen = ref(false);
+const candidates = ref<ServerArticleAccountRow[]>([]);
+const selectedAddFakeid = ref('');
+const addForm = reactive({
+  crawl_cron: '0 20 * * *',
+  analyze_cron: '0 22 * * *',
+});
 const editForm = reactive({
   fakeid: '',
   nickname: '',
@@ -33,6 +44,18 @@ const columns = [
   { key: 'enabled', label: '状态' },
   { key: 'actions', label: '操作' },
 ];
+
+const addableCandidates = computed(() => getAddableWatchAccountCandidates(candidates.value, accounts.value));
+const selectedAddAccount = computed(() =>
+  addableCandidates.value.find(account => account.fakeid === selectedAddFakeid.value)
+);
+const addAccountOptions = computed(() =>
+  addableCandidates.value.map(account => ({
+    label: `${account.nickname || account.fakeid}${account.article_count ? `（${account.article_count} 篇）` : ''}${account.latest_title ? ` - ${account.latest_title}` : ''}`,
+    value: account.fakeid,
+    avatar: account.round_head_img ? { src: account.round_head_img } : undefined,
+  }))
+);
 
 function replaceAccount(nextAccount: WatchAccount) {
   const index = accounts.value.findIndex(account => account.fakeid === nextAccount.fakeid);
@@ -54,6 +77,63 @@ async function loadAccounts() {
     toast.error('加载失败', '获取监控公众号列表失败');
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadCandidates() {
+  candidateLoading.value = true;
+  try {
+    const res = await fetchServerArticleAccounts();
+    candidates.value = res.accounts;
+
+    if (!addableCandidates.value.some(account => account.fakeid === selectedAddFakeid.value)) {
+      selectedAddFakeid.value = addableCandidates.value[0]?.fakeid || '';
+    }
+  } catch (e: any) {
+    console.error('Failed to load watch account candidates:', e);
+    toast.error('加载失败', e?.data?.statusMessage || e?.message || '获取可添加公众号失败');
+  } finally {
+    candidateLoading.value = false;
+  }
+}
+
+async function openAddModal() {
+  addOpen.value = true;
+  addForm.crawl_cron = '0 20 * * *';
+  addForm.analyze_cron = '0 22 * * *';
+  await loadCandidates();
+}
+
+async function addAccount() {
+  if (!selectedAddAccount.value) {
+    toast.info('提示', '请选择要添加监控的公众号');
+    return;
+  }
+
+  addLoading.value = true;
+  try {
+    const account = selectedAddAccount.value;
+    const res = await $fetch<{ success: boolean; account: WatchAccount }>('/api/watch/accounts', {
+      method: 'POST',
+      body: {
+        fakeid: account.fakeid,
+        nickname: account.nickname || account.fakeid,
+        round_head_img: account.round_head_img || '',
+        crawl_cron: addForm.crawl_cron,
+        analyze_cron: addForm.analyze_cron,
+        enabled: true,
+      },
+    });
+    replaceAccount(res.account);
+    addOpen.value = false;
+    selectedAddFakeid.value = '';
+    toast.success('添加成功', `已添加【${res.account.nickname}】为监控公众号`);
+    await loadCandidates();
+  } catch (e: any) {
+    console.error('Add watch account failed:', e);
+    toast.error('添加失败', e?.data?.statusMessage || e?.message || '添加监控公众号时出错');
+  } finally {
+    addLoading.value = false;
   }
 }
 
@@ -142,9 +222,14 @@ onMounted(() => loadAccounts());
       <p class="text-sm text-gray-500">
         共 {{ accounts.length }} 个监控公众号
       </p>
-      <UButton icon="i-lucide:refresh-cw" size="xs" variant="ghost" :loading="loading" @click="loadAccounts">
-        刷新
-      </UButton>
+      <div class="flex items-center gap-2">
+        <UButton icon="i-lucide:plus" size="xs" color="blue" :loading="candidateLoading" @click="openAddModal">
+          添加监控公众号
+        </UButton>
+        <UButton icon="i-lucide:refresh-cw" size="xs" variant="ghost" :loading="loading" @click="loadAccounts">
+          刷新
+        </UButton>
+      </div>
     </div>
 
     <UTable :columns="columns" :rows="accounts" :loading="loading" :empty-state="{ icon: 'i-lucide:eye-off', label: '暂无监控公众号' }">
@@ -213,6 +298,70 @@ onMounted(() => loadAccounts());
         </div>
       </template>
     </UTable>
+
+    <UModal v-model="addOpen">
+      <UCard>
+        <template #header>
+          <div>
+            <h3 class="text-base font-semibold">添加监控公众号</h3>
+            <p class="text-xs text-gray-500">从已爬取文章的公众号中选择一个加入定时监控</p>
+          </div>
+        </template>
+
+        <div class="space-y-4">
+          <UAlert
+            v-if="!candidateLoading && addableCandidates.length === 0"
+            color="orange"
+            variant="soft"
+            icon="i-lucide:info"
+            title="暂无可添加公众号"
+            description="请先在“已爬取文章”中保留至少一个未加入监控的公众号，或先抓取公众号文章列表。"
+          />
+
+          <UFormGroup label="公众号" name="fakeid">
+            <USelectMenu
+              v-model="selectedAddFakeid"
+              :options="addAccountOptions"
+              value-attribute="value"
+              option-attribute="label"
+              placeholder="选择公众号"
+              :loading="candidateLoading"
+              :disabled="addableCandidates.length === 0"
+            />
+            <template v-if="selectedAddAccount" #help>
+              <span class="block">fakeid: {{ selectedAddAccount.fakeid }}</span>
+              <span v-if="selectedAddAccount.latest_title" class="block">
+                最近文章：{{ selectedAddAccount.latest_title }}
+              </span>
+              <span v-if="selectedAddAccount.latest_author_name" class="block">
+                作者标识：{{ selectedAddAccount.latest_author_name }}
+              </span>
+            </template>
+          </UFormGroup>
+
+          <UFormGroup label="爬取周期" name="crawl_cron" help="标准 cron 表达式，例如 0 20 * * *">
+            <UInput v-model="addForm.crawl_cron" placeholder="0 20 * * *" />
+          </UFormGroup>
+          <UFormGroup label="分析周期" name="analyze_cron" help="标准 cron 表达式，例如 0 22 * * *">
+            <UInput v-model="addForm.analyze_cron" placeholder="0 22 * * *" />
+          </UFormGroup>
+        </div>
+
+        <template #footer>
+          <div class="flex justify-end gap-3">
+            <UButton color="white" @click="addOpen = false">取消</UButton>
+            <UButton
+              color="blue"
+              :loading="addLoading"
+              :disabled="!selectedAddAccount || candidateLoading"
+              @click="addAccount"
+            >
+              添加
+            </UButton>
+          </div>
+        </template>
+      </UCard>
+    </UModal>
 
     <UModal v-model="editOpen">
       <UCard>

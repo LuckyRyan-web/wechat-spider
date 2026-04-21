@@ -1,6 +1,6 @@
-import Database, { type Database as DatabaseType } from 'better-sqlite3';
 import { resolve } from 'node:path';
-import { migrations } from './migrations';
+import Database, { type Database as DatabaseType } from 'better-sqlite3';
+import { migrations } from './migrations.ts';
 
 let db: DatabaseType | null = null;
 
@@ -40,7 +40,7 @@ function runMigrations(db: DatabaseType): void {
     db
       .prepare('SELECT version FROM _migrations')
       .all()
-      .map((row: any) => row.version),
+      .map((row: any) => row.version)
   );
 
   for (const migration of migrations) {
@@ -52,11 +52,9 @@ function runMigrations(db: DatabaseType): void {
       for (const sql of migration.sql) {
         db!.exec(sql);
       }
-      db!.prepare('INSERT INTO _migrations (version, description, applied_at) VALUES (?, ?, ?)').run(
-        migration.version,
-        migration.description,
-        Math.floor(Date.now() / 1000),
-      );
+      db!
+        .prepare('INSERT INTO _migrations (version, description, applied_at) VALUES (?, ?, ?)')
+        .run(migration.version, migration.description, Math.floor(Date.now() / 1000));
     });
 
     run();

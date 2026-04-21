@@ -1,4 +1,8 @@
-import { getDb } from './index';
+import { getDb } from './index.ts';
+
+const SINGLE_ARTICLE_FAKEID = 'SINGLE_ARTICLE_FAKEID';
+const EFFECTIVE_FAKEID_SQL = `CASE WHEN a.fakeid = '${SINGLE_ARTICLE_FAKEID}' AND NULLIF(h.fakeid, '') IS NOT NULL THEN h.fakeid ELSE a.fakeid END`;
+const EFFECTIVE_TITLE_SQL = `COALESCE(NULLIF(NULLIF(a.title, ''), '未命名文章'), NULLIF(h.title, ''), a.title)`;
 
 export interface ArticleRow {
   id: string;
@@ -14,26 +18,53 @@ export interface ArticleRow {
   raw_json: string;
 }
 
+export interface SingleArticleListRow extends ArticleRow {
+  has_html: number;
+}
+
+export interface ArticleAccountSummaryRow {
+  fakeid: string;
+  nickname: string;
+  round_head_img: string;
+  article_count: number;
+  latest_create_time: number;
+  latest_title: string;
+  latest_author_name: string;
+}
+
 /**
  * Upsert a single article. Returns true if a new row was inserted.
  */
 export function upsertArticle(article: ArticleRow): boolean {
   const db = getDb();
-  const info = db
-    .prepare(
+  const existing = db
+    .prepare('SELECT rowid FROM articles WHERE id = ? OR link = ? LIMIT 1')
+    .get(article.id, article.link) as { rowid: number } | undefined;
+
+  if (!existing) {
+    db.prepare(
       `INSERT INTO articles (id, fakeid, aid, title, link, digest, cover, create_time, update_time, is_deleted, raw_json)
-       VALUES (@id, @fakeid, @aid, @title, @link, @digest, @cover, @create_time, @update_time, @is_deleted, @raw_json)
-       ON CONFLICT(id) DO UPDATE SET
-         title = excluded.title,
-         link = excluded.link,
-         digest = excluded.digest,
-         cover = excluded.cover,
-         update_time = excluded.update_time,
-         is_deleted = excluded.is_deleted,
-         raw_json = excluded.raw_json`,
-    )
-    .run(article);
-  return info.changes > 0;
+         VALUES (@id, @fakeid, @aid, @title, @link, @digest, @cover, @create_time, @update_time, @is_deleted, @raw_json)`
+    ).run(article);
+    return true;
+  }
+
+  db.prepare(
+    `UPDATE articles
+       SET id = @id,
+           fakeid = @fakeid,
+           aid = @aid,
+           title = @title,
+           link = @link,
+           digest = @digest,
+           cover = @cover,
+           create_time = @create_time,
+           update_time = @update_time,
+           is_deleted = @is_deleted,
+           raw_json = @raw_json
+       WHERE rowid = @rowid`
+  ).run({ ...article, rowid: existing.rowid });
+  return false;
 }
 
 /**
@@ -42,28 +73,47 @@ export function upsertArticle(article: ArticleRow): boolean {
  */
 export function upsertArticles(articles: ArticleRow[]): number {
   const db = getDb();
-  let newCount = 0;
-  const upsert = db.transaction(() => {
-    for (const article of articles) {
-      const existing = db.prepare('SELECT id FROM articles WHERE id = ?').get(article.id);
-      upsertArticle(article);
-      if (!existing) {
+  const upsert = db.transaction((rows: ArticleRow[]) => {
+    let newCount = 0;
+
+    for (const article of rows) {
+      if (upsertArticle(article)) {
         newCount++;
       }
     }
+
+    return newCount;
   });
-  upsert();
-  return newCount;
+
+  return upsert(articles);
 }
 
 /**
  * Get articles for a specific account, ordered by create_time desc.
+ * Includes has_html flag indicating whether HTML content has been fetched.
  */
-export function getArticlesByFakeid(fakeid: string, limit = 100, offset = 0): ArticleRow[] {
+export function getArticlesByFakeid(fakeid: string, limit = 100, offset = 0): SingleArticleListRow[] {
   const db = getDb();
   return db
-    .prepare('SELECT * FROM articles WHERE fakeid = ? ORDER BY create_time DESC LIMIT ? OFFSET ?')
-    .all(fakeid, limit, offset) as ArticleRow[];
+    .prepare(
+      `SELECT a.id,
+              ${EFFECTIVE_FAKEID_SQL} AS fakeid,
+              a.aid,
+              ${EFFECTIVE_TITLE_SQL} AS title,
+              a.link,
+              a.digest,
+              a.cover,
+              a.create_time,
+              a.update_time,
+              a.is_deleted,
+              a.raw_json,
+              CASE WHEN h.url IS NOT NULL THEN 1 ELSE 0 END AS has_html
+       FROM articles a
+       LEFT JOIN article_html h ON a.link = h.url
+       WHERE ${EFFECTIVE_FAKEID_SQL} = ?
+       ORDER BY a.create_time DESC LIMIT ? OFFSET ?`
+    )
+    .all(fakeid, limit, offset) as SingleArticleListRow[];
 }
 
 /**
@@ -79,7 +129,14 @@ export function getArticleByLink(link: string): ArticleRow | undefined {
  */
 export function getArticleCount(fakeid: string): number {
   const db = getDb();
-  const row = db.prepare('SELECT COUNT(*) as count FROM articles WHERE fakeid = ?').get(fakeid) as { count: number };
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) as count
+       FROM articles a
+       LEFT JOIN article_html h ON a.link = h.url
+       WHERE ${EFFECTIVE_FAKEID_SQL} = ?`
+    )
+    .get(fakeid) as { count: number };
   return row.count;
 }
 
@@ -88,9 +145,14 @@ export function getArticleCount(fakeid: string): number {
  */
 export function getLatestArticleTime(fakeid: string): number {
   const db = getDb();
-  const row = db.prepare('SELECT MAX(create_time) as latest FROM articles WHERE fakeid = ?').get(fakeid) as {
-    latest: number | null;
-  };
+  const row = db
+    .prepare(
+      `SELECT MAX(a.create_time) as latest
+       FROM articles a
+       LEFT JOIN article_html h ON a.link = h.url
+       WHERE ${EFFECTIVE_FAKEID_SQL} = ?`
+    )
+    .get(fakeid) as { latest: number | null };
   return row.latest || 0;
 }
 
@@ -104,12 +166,29 @@ export function markArticleDeleted(link: string, isDeleted = true): void {
 
 /**
  * Get all articles (across all accounts), ordered by create_time desc.
+ * Includes has_html flag indicating whether HTML content has been fetched.
  */
-export function getAllArticles(limit = 100, offset = 0): ArticleRow[] {
+export function getAllArticles(limit = 100, offset = 0): SingleArticleListRow[] {
   const db = getDb();
   return db
-    .prepare('SELECT * FROM articles ORDER BY create_time DESC LIMIT ? OFFSET ?')
-    .all(limit, offset) as ArticleRow[];
+    .prepare(
+      `SELECT a.id,
+              ${EFFECTIVE_FAKEID_SQL} AS fakeid,
+              a.aid,
+              ${EFFECTIVE_TITLE_SQL} AS title,
+              a.link,
+              a.digest,
+              a.cover,
+              a.create_time,
+              a.update_time,
+              a.is_deleted,
+              a.raw_json,
+              CASE WHEN h.url IS NOT NULL THEN 1 ELSE 0 END AS has_html
+       FROM articles a
+       LEFT JOIN article_html h ON a.link = h.url
+       ORDER BY a.create_time DESC LIMIT ? OFFSET ?`
+    )
+    .all(limit, offset) as SingleArticleListRow[];
 }
 
 /**
@@ -119,4 +198,130 @@ export function getAllArticleCount(): number {
   const db = getDb();
   const row = db.prepare('SELECT COUNT(*) as count FROM articles').get() as { count: number };
   return row.count;
+}
+
+/**
+ * Get distinct article accounts, preferring watch account metadata when available.
+ */
+export function getArticleAccountSummaries(): ArticleAccountSummaryRow[] {
+  const db = getDb();
+  return db
+    .prepare(
+      `WITH article_rows AS (
+         SELECT ${EFFECTIVE_FAKEID_SQL} AS fakeid,
+                ${EFFECTIVE_TITLE_SQL} AS title,
+                a.raw_json,
+                a.create_time
+         FROM articles a
+         LEFT JOIN article_html h ON a.link = h.url
+       ),
+       article_stats AS (
+         SELECT fakeid,
+                COUNT(*) AS article_count,
+                MAX(create_time) AS latest_create_time
+         FROM article_rows
+         GROUP BY fakeid
+       ),
+       latest_articles AS (
+         SELECT a.fakeid,
+                a.title AS latest_title,
+                COALESCE(
+                  NULLIF(json_extract(a.raw_json, '$.accountName'), ''),
+                  NULLIF(json_extract(a.raw_json, '$.author_name'), ''),
+                  ''
+                ) AS raw_author_name
+         FROM article_rows a
+         JOIN article_stats s ON a.fakeid = s.fakeid AND a.create_time = s.latest_create_time
+         GROUP BY a.fakeid
+       )
+       SELECT s.fakeid,
+              COALESCE(NULLIF(w.nickname, ''), NULLIF(NULLIF(la.raw_author_name, ''), '--'), s.fakeid) AS nickname,
+              COALESCE(w.round_head_img, '') AS round_head_img,
+              s.article_count,
+              s.latest_create_time,
+              COALESCE(la.latest_title, '') AS latest_title,
+              COALESCE(NULLIF(la.raw_author_name, '--'), '') AS latest_author_name
+       FROM article_stats s
+       LEFT JOIN latest_articles la ON s.fakeid = la.fakeid
+       LEFT JOIN watch_accounts w ON s.fakeid = w.fakeid
+       ORDER BY s.latest_create_time DESC`
+    )
+    .all() as ArticleAccountSummaryRow[];
+}
+
+/**
+ * Get single-article entries, ordered by create_time desc.
+ */
+export function getSingleArticles(limit = 100, offset = 0): SingleArticleListRow[] {
+  const db = getDb();
+  return db
+    .prepare(
+      `SELECT a.id,
+              ${EFFECTIVE_FAKEID_SQL} AS fakeid,
+              a.aid,
+              ${EFFECTIVE_TITLE_SQL} AS title,
+              a.link,
+              a.digest,
+              a.cover,
+              a.create_time,
+              a.update_time,
+              a.is_deleted,
+              a.raw_json,
+              CASE WHEN h.url IS NOT NULL THEN 1 ELSE 0 END AS has_html
+       FROM articles a
+       LEFT JOIN article_html h ON a.link = h.url
+       WHERE a.raw_json LIKE '%"_single":true%'
+       ORDER BY a.create_time DESC
+       LIMIT ? OFFSET ?`
+    )
+    .all(limit, offset) as SingleArticleListRow[];
+}
+
+/**
+ * Get total count of single-article entries.
+ */
+export function getSingleArticleCount(): number {
+  const db = getDb();
+  const row = db.prepare(`SELECT COUNT(*) as count FROM articles WHERE raw_json LIKE '%"_single":true%'`).get() as {
+    count: number;
+  };
+  return row.count;
+}
+
+/**
+ * Delete an article by link URL.
+ */
+export function deleteArticleByLink(link: string): void {
+  const db = getDb();
+  db.prepare('DELETE FROM articles WHERE link = ?').run(link);
+}
+
+/**
+ * Delete article rows together with their HTML cache and AI analysis results.
+ * Returns the number of deleted article rows.
+ */
+export function deleteArticlesWithRelatedData(links: string[]): number {
+  const db = getDb();
+  const uniqueLinks = [...new Set(links.filter(Boolean))];
+
+  if (uniqueLinks.length === 0) {
+    return 0;
+  }
+
+  const remove = db.transaction((urls: string[]) => {
+    let deletedCount = 0;
+    const deleteAnalysis = db.prepare('DELETE FROM article_analysis WHERE url = ?');
+    const deleteHtml = db.prepare('DELETE FROM article_html WHERE url = ?');
+    const deleteArticle = db.prepare('DELETE FROM articles WHERE link = ?');
+
+    for (const url of urls) {
+      deleteAnalysis.run(url);
+      deleteHtml.run(url);
+      deletedCount += deleteArticle.run(url).changes;
+    }
+
+    return deletedCount;
+  });
+
+  return remove(uniqueLinks);
 }

@@ -11,11 +11,33 @@ export interface ServerArticleRow {
   create_time: number;
   update_time: number;
   is_deleted: number;
+  has_html: number;
   raw_json: string;
 }
 
 export interface ServerArticlesResponse {
   articles: ServerArticleRow[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ServerArticleAccountRow {
+  fakeid: string;
+  nickname: string;
+  round_head_img: string;
+  article_count: number;
+  latest_create_time: number;
+  latest_title: string;
+  latest_author_name: string;
+}
+
+export interface ServerSingleArticleRow extends ServerArticleRow {
+  has_html: number;
+}
+
+export interface ServerSingleArticlesResponse {
+  articles: ServerSingleArticleRow[];
   total: number;
   limit: number;
   offset: number;
@@ -111,6 +133,25 @@ export async function fetchServerArticles(fakeid = '', limit = 100, offset = 0):
 }
 
 /**
+ * 从服务端 SQLite 读取已爬取文章对应的公众号列表
+ */
+export async function fetchServerArticleAccounts(): Promise<{ accounts: ServerArticleAccountRow[] }> {
+  return $fetch<{ accounts: ServerArticleAccountRow[] }>('/api/articles/accounts');
+}
+
+/**
+ * 从服务端 SQLite 读取单篇文章列表
+ */
+export async function fetchSingleServerArticles(limit = 100, offset = 0): Promise<ServerSingleArticlesResponse> {
+  return $fetch<ServerSingleArticlesResponse>('/api/articles/single', {
+    query: {
+      limit,
+      offset,
+    },
+  });
+}
+
+/**
  * 将文章列表批量写入服务端 SQLite
  */
 export async function saveServerArticles(articles: ServerArticleRow[]): Promise<SaveServerArticlesResponse> {
@@ -118,6 +159,30 @@ export async function saveServerArticles(articles: ServerArticleRow[]): Promise<
     method: 'POST',
     body: {
       articles,
+    },
+  });
+}
+
+/**
+ * 从服务端 SQLite 删除单篇文章
+ */
+export async function deleteServerArticle(link: string): Promise<{ success: boolean; deleted_count: number }> {
+  return $fetch<{ success: boolean; deleted_count: number }>('/api/articles', {
+    method: 'DELETE',
+    query: {
+      link,
+    },
+  });
+}
+
+/**
+ * 从服务端 SQLite 批量删除文章及其关联缓存
+ */
+export async function deleteServerArticles(links: string[]): Promise<{ success: boolean; deleted_count: number }> {
+  return $fetch<{ success: boolean; deleted_count: number }>('/api/articles/batch-delete', {
+    method: 'POST',
+    body: {
+      links,
     },
   });
 }
@@ -149,6 +214,18 @@ export async function saveServerArticleHtml(
       fakeid: options.fakeid || getFallbackFakeid(url),
       title: options.title || '',
       fetched_at: options.fetchedAt || Math.floor(Date.now() / 1000),
+    },
+  });
+}
+
+/**
+ * 从服务端 SQLite 删除文章 HTML
+ */
+export async function deleteServerArticleHtml(url: string): Promise<{ success: boolean }> {
+  return $fetch<{ success: boolean }>('/api/articles/html', {
+    method: 'DELETE',
+    query: {
+      url,
     },
   });
 }

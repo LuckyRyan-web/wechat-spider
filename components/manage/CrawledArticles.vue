@@ -1,0 +1,433 @@
+<script setup lang="ts">
+import { parseCgiDataNew } from '#shared/utils/html';
+import { renderHTMLFromCgiDataNew } from '#shared/utils/renderer';
+import {
+  type AiAnalysisResult,
+  deleteServerArticle,
+  deleteServerArticles,
+  fetchAiAnalysisResult,
+  fetchServerArticleAccounts,
+  fetchServerArticleHtml,
+  fetchServerArticles,
+  type ServerArticleAccountRow,
+  type ServerArticleRow,
+} from '~/apis/server';
+import HtmlRenderer from '~/components/preview/HtmlRenderer.vue';
+import toastFactory from '~/composables/toast';
+
+const ALL_ACCOUNTS_VALUE = '__all__';
+
+const accounts = ref<ServerArticleAccountRow[]>([]);
+const selectedFakeid = ref(ALL_ACCOUNTS_VALUE);
+const selectedArticles = ref<ServerArticleRow[]>([]);
+const articles = ref<ServerArticleRow[]>([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = 50;
+const loading = ref(false);
+const accountsLoading = ref(false);
+const deletingLinks = ref<string[]>([]);
+const bulkDeleting = ref(false);
+const toast = toastFactory();
+
+// Preview state
+const previewOpen = ref(false);
+const previewHtml = ref('');
+const previewTitle = ref('');
+const previewLoading = ref(false);
+
+// AI analysis state
+const analysisOpen = ref(false);
+const analysisResults = ref<AiAnalysisResult[]>([]);
+const analysisTitle = ref('');
+const analysisLoading = ref(false);
+
+const columns = [
+  { key: 'select' },
+  { key: 'title', label: '标题' },
+  { key: 'create_time', label: '发布时间' },
+  { key: 'has_html', label: 'HTML' },
+  { key: 'actions', label: '操作' },
+];
+
+const selectedQueryFakeid = computed(() => (selectedFakeid.value === ALL_ACCOUNTS_VALUE ? '' : selectedFakeid.value));
+const totalAccountArticles = computed(() => accounts.value.reduce((sum, account) => sum + account.article_count, 0));
+const selectedArticleLinks = computed(() => selectedArticles.value.map(article => article.link));
+const accountOptions = computed(() => [
+  {
+    label: `全部公众号${totalAccountArticles.value ? `（${totalAccountArticles.value} 篇）` : ''}`,
+    value: ALL_ACCOUNTS_VALUE,
+  },
+  ...accounts.value.map(account => ({
+    label: `${account.nickname}${account.article_count ? `（${account.article_count} 篇）` : ''}`,
+    value: account.fakeid,
+    avatar: account.round_head_img ? { src: account.round_head_img } : undefined,
+  })),
+]);
+
+const totalPages = computed(() => Math.ceil(total.value / pageSize));
+
+async function loadAccounts() {
+  accountsLoading.value = true;
+  try {
+    const res = await fetchServerArticleAccounts();
+    accounts.value = res.accounts;
+    if (!selectedFakeid.value) {
+      selectedFakeid.value = ALL_ACCOUNTS_VALUE;
+    }
+
+    if (
+      selectedFakeid.value !== ALL_ACCOUNTS_VALUE &&
+      !accounts.value.some(account => account.fakeid === selectedFakeid.value)
+    ) {
+      selectedFakeid.value = ALL_ACCOUNTS_VALUE;
+    }
+  } catch (err: any) {
+    console.error('[CrawledArticles] load accounts failed:', err?.message);
+  } finally {
+    accountsLoading.value = false;
+  }
+}
+
+async function loadArticles() {
+  loading.value = true;
+  try {
+    const offset = (page.value - 1) * pageSize;
+    const res = await fetchServerArticles(selectedQueryFakeid.value, pageSize, offset);
+    articles.value = res.articles;
+    total.value = res.total;
+    selectedArticles.value = selectedArticles.value.filter(selected =>
+      res.articles.some(article => article.link === selected.link)
+    );
+  } catch (err: any) {
+    console.error('[CrawledArticles] load articles failed:', err?.message);
+  } finally {
+    loading.value = false;
+  }
+}
+
+function formatTime(ts: number): string {
+  if (!ts) return '-';
+  return new Date(ts * 1000).toLocaleString('zh-CN');
+}
+
+async function previewArticle(row: ServerArticleRow) {
+  previewTitle.value = row.title;
+  previewHtml.value = '';
+  previewOpen.value = true;
+  previewLoading.value = true;
+  try {
+    const res = await fetchServerArticleHtml(row.link);
+    previewTitle.value = res.title || row.title;
+    const cgiData = await parseCgiDataNew(res.html);
+    previewHtml.value = cgiData
+      ? await renderHTMLFromCgiDataNew(cgiData, false)
+      : normalizeRawWechatHtmlForPreview(res.html);
+  } catch {
+    previewHtml.value = '<p style="color:red;padding:20px;">HTML 内容未找到</p>';
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
+function normalizeRawWechatHtmlForPreview(html: string) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  doc.querySelector('#js_content')?.removeAttribute('style');
+  doc.querySelectorAll('script').forEach(script => script.remove());
+  return doc.documentElement.outerHTML;
+}
+
+async function viewAnalysis(row: ServerArticleRow) {
+  analysisTitle.value = row.title;
+  analysisResults.value = [];
+  analysisOpen.value = true;
+  analysisLoading.value = true;
+  try {
+    analysisResults.value = await fetchAiAnalysisResult(row.link);
+  } catch {
+    analysisResults.value = [];
+  } finally {
+    analysisLoading.value = false;
+  }
+}
+
+function buildDeleteConfirmMessage(count: number, title?: string) {
+  const target = count === 1 && title ? `《${title}》` : `已选中的 ${count} 篇文章`;
+  return `确定删除${target}吗？\n这会同时删除文章记录、HTML 正文缓存和 AI 分析结果。`;
+}
+
+async function reloadAfterDelete() {
+  selectedArticles.value = [];
+  await loadAccounts();
+  await loadArticles();
+
+  if (page.value > 1 && articles.value.length === 0) {
+    page.value -= 1;
+  }
+}
+
+async function deleteArticle(row: ServerArticleRow) {
+  if (bulkDeleting.value || deletingLinks.value.includes(row.link)) return;
+  if (!confirm(buildDeleteConfirmMessage(1, row.title))) return;
+
+  deletingLinks.value = [...deletingLinks.value, row.link];
+
+  try {
+    await deleteServerArticle(row.link);
+    toast.success('删除成功', `已删除《${row.title}》`);
+    await reloadAfterDelete();
+  } catch (err: any) {
+    console.error('[CrawledArticles] delete article failed:', err?.message);
+    toast.error('删除失败', err?.data?.statusMessage || err?.message || '删除文章时出错');
+  } finally {
+    deletingLinks.value = deletingLinks.value.filter(link => link !== row.link);
+  }
+}
+
+async function deleteSelectedArticles() {
+  if (selectedArticles.value.length === 0) {
+    toast.info('提示', '请先勾选要删除的文章');
+    return;
+  }
+
+  if (!confirm(buildDeleteConfirmMessage(selectedArticles.value.length))) return;
+
+  bulkDeleting.value = true;
+
+  try {
+    const response = await deleteServerArticles(selectedArticleLinks.value);
+    toast.success('删除成功', `已删除 ${response.deleted_count} 篇文章`);
+    await reloadAfterDelete();
+  } catch (err: any) {
+    console.error('[CrawledArticles] batch delete failed:', err?.message);
+    toast.error('删除失败', err?.data?.statusMessage || err?.message || '批量删除文章时出错');
+  } finally {
+    bulkDeleting.value = false;
+  }
+}
+
+const analysisLabels: Record<string, string> = {
+  summary: '摘要',
+  classification: '分类',
+  style: '风格',
+};
+
+watch(selectedFakeid, () => {
+  page.value = 1;
+  selectedArticles.value = [];
+  loadArticles();
+});
+
+watch(page, () => {
+  selectedArticles.value = [];
+  loadArticles();
+});
+
+onMounted(() => {
+  loadAccounts();
+  loadArticles();
+});
+</script>
+
+<template>
+  <div>
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-3">
+        <USelectMenu
+          v-model="selectedFakeid"
+          :options="accountOptions"
+          value-attribute="value"
+          option-attribute="label"
+          placeholder="全部公众号"
+          class="w-56"
+          size="sm"
+          :loading="accountsLoading"
+        />
+        <p class="text-sm text-gray-500">
+          共 {{ total }} 篇文章
+        </p>
+        <p v-if="selectedArticles.length > 0" class="text-sm text-rose-500">
+          已选 {{ selectedArticles.length }} 篇
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <UButton
+          color="rose"
+          variant="soft"
+          size="xs"
+          icon="i-lucide:trash-2"
+          :disabled="selectedArticles.length === 0 || loading"
+          :loading="bulkDeleting"
+          @click="deleteSelectedArticles"
+        >
+          删除所选
+        </UButton>
+        <UButton icon="i-lucide:refresh-cw" size="xs" variant="ghost" :loading="loading" @click="loadArticles">
+          刷新
+        </UButton>
+      </div>
+    </div>
+
+    <UTable
+      v-model="selectedArticles"
+      by="link"
+      :columns="columns"
+      :rows="articles"
+      :loading="loading"
+      :empty-state="{ icon: 'i-lucide:file-text', label: '暂无文章' }"
+    >
+      <template #title-data="{ row }">
+        <div class="max-w-md">
+          <span class="font-medium line-clamp-1" :title="row.title">{{ row.title }}</span>
+          <p v-if="row.digest" class="text-xs text-gray-400 line-clamp-1 mt-0.5">{{ row.digest }}</p>
+        </div>
+      </template>
+
+      <template #create_time-data="{ row }">
+        <span class="text-sm text-gray-500">{{ formatTime(row.create_time) }}</span>
+      </template>
+
+      <template #has_html-data="{ row }">
+        <UBadge :color="row.has_html ? 'green' : 'gray'" variant="subtle" size="xs">
+          {{ row.has_html ? '已下载' : '未下载' }}
+        </UBadge>
+      </template>
+
+      <template #actions-data="{ row }">
+        <div class="flex items-center gap-1">
+          <UButton
+            v-if="row.has_html"
+            size="xs"
+            variant="ghost"
+            icon="i-lucide:eye"
+            @click="previewArticle(row)"
+          >
+            预览
+          </UButton>
+          <UButton
+            size="xs"
+            variant="ghost"
+            icon="i-lucide:brain"
+            @click="viewAnalysis(row)"
+          >
+            分析
+          </UButton>
+          <UButton
+            size="xs"
+            variant="ghost"
+            icon="i-lucide:external-link"
+            :to="row.link"
+            target="_blank"
+          >
+            原文
+          </UButton>
+          <UButton
+            size="xs"
+            variant="ghost"
+            color="rose"
+            icon="i-lucide:trash-2"
+            :loading="deletingLinks.includes(row.link)"
+            :disabled="bulkDeleting"
+            @click="deleteArticle(row)"
+          >
+            删除
+          </UButton>
+        </div>
+      </template>
+    </UTable>
+
+    <!-- Pagination -->
+    <div v-if="totalPages > 1" class="flex items-center justify-center gap-2 mt-4">
+      <UButton size="xs" variant="ghost" :disabled="page <= 1" @click="page--">
+        上一页
+      </UButton>
+      <span class="text-sm text-gray-500">{{ page }} / {{ totalPages }}</span>
+      <UButton size="xs" variant="ghost" :disabled="page >= totalPages" @click="page++">
+        下一页
+      </UButton>
+    </div>
+
+    <!-- HTML Preview Modal -->
+    <USlideover v-model="previewOpen">
+      <UCard class="h-full flex flex-col">
+        <template #header>
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-semibold line-clamp-1">{{ previewTitle }}</h3>
+            <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="previewOpen = false" />
+          </div>
+        </template>
+
+        <div v-if="previewLoading" class="flex items-center justify-center py-8">
+          <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-gray-400" />
+        </div>
+        <HtmlRenderer v-else :html="previewHtml" v-model:show="previewOpen" />
+      </UCard>
+    </USlideover>
+
+    <!-- AI Analysis Modal -->
+    <UModal v-model="analysisOpen">
+      <UCard>
+        <template #header>
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-semibold line-clamp-1">AI 分析 - {{ analysisTitle }}</h3>
+            <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="analysisOpen = false" />
+          </div>
+        </template>
+
+        <div v-if="analysisLoading" class="flex items-center justify-center py-8">
+          <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-gray-400" />
+        </div>
+
+        <div v-else-if="analysisResults.length === 0" class="text-center py-8 text-gray-400">
+          <p>暂无分析结果</p>
+        </div>
+
+        <div v-else class="space-y-4">
+          <div v-for="item in analysisResults" :key="item.type" class="border rounded-lg p-3 space-y-2">
+            <div class="flex items-center gap-2">
+              <UBadge color="blue" variant="subtle">{{ analysisLabels[item.type] || item.type }}</UBadge>
+              <span v-if="item.model" class="text-xs text-gray-400">{{ item.model }}</span>
+            </div>
+
+            <div v-if="item.type === 'summary'" class="space-y-2">
+              <p class="text-sm">{{ (item.result as any).summary }}</p>
+              <div v-if="(item.result as any).keywords" class="flex flex-wrap gap-1">
+                <UBadge v-for="kw in (item.result as any).keywords" :key="kw" variant="subtle" color="gray" size="xs">
+                  {{ kw }}
+                </UBadge>
+              </div>
+            </div>
+
+            <div v-else-if="item.type === 'classification'" class="space-y-2">
+              <UBadge color="green" variant="solid">{{ (item.result as any).category }}</UBadge>
+              <p v-if="(item.result as any).topic" class="text-sm text-gray-600 dark:text-gray-400">
+                {{ (item.result as any).topic }}
+              </p>
+              <div v-if="(item.result as any).tags" class="flex flex-wrap gap-1">
+                <UBadge v-for="tag in (item.result as any).tags" :key="tag" variant="subtle" color="purple" size="xs">
+                  {{ tag }}
+                </UBadge>
+              </div>
+            </div>
+
+            <div v-else-if="item.type === 'style'" class="space-y-2">
+              <div class="flex items-center gap-3 text-sm">
+                <span>风格: <strong>{{ (item.result as any).style }}</strong></span>
+                <span>可读性: <strong>{{ (item.result as any).readability }}</strong>/10</span>
+                <span>质量: <strong>{{ (item.result as any).quality }}</strong>/10</span>
+              </div>
+              <p v-if="(item.result as any).analysis" class="text-sm text-gray-600 dark:text-gray-400">
+                {{ (item.result as any).analysis }}
+              </p>
+            </div>
+
+            <div v-else>
+              <pre class="text-xs overflow-auto whitespace-pre-wrap">{{ JSON.stringify(item.result, null, 2) }}</pre>
+            </div>
+          </div>
+        </div>
+      </UCard>
+    </UModal>
+  </div>
+</template>

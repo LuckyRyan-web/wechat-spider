@@ -19,7 +19,7 @@ export function upsertArticleHtml(row: ArticleHtmlRow): void {
      ON CONFLICT(url) DO UPDATE SET
        html = excluded.html,
        title = excluded.title,
-       fetched_at = excluded.fetched_at`,
+       fetched_at = excluded.fetched_at`
   ).run(row);
 }
 
@@ -59,7 +59,15 @@ export function getArticlesWithoutHtml(fakeid: string, limit = 50): { link: stri
        LEFT JOIN article_html h ON a.link = h.url
        WHERE a.fakeid = ? AND h.url IS NULL AND a.is_deleted = 0
        ORDER BY a.create_time DESC
-       LIMIT ?`,
+       LIMIT ?`
     )
     .all(fakeid, limit) as { link: string; title: string }[];
+}
+
+/**
+ * Delete HTML content by article URL.
+ */
+export function deleteArticleHtml(url: string): void {
+  const db = getDb();
+  db.prepare('DELETE FROM article_html WHERE url = ?').run(url);
 }
