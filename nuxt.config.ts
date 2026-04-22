@@ -20,6 +20,7 @@ export default defineNuxtConfig({
       },
     },
     debugMpRequest: false,
+    debugAiAnalysis: process.env.NUXT_DEBUG_AI_ANALYSIS === 'true',
   },
   app: {
     head: {

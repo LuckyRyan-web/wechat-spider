@@ -1,9 +1,10 @@
-import OpenAI from 'openai';
 import * as cheerio from 'cheerio';
+import OpenAI from 'openai';
 import TurndownService from 'turndown';
+import { getAnalysis, upsertAnalysis } from '~/server/db/analysis';
 import { getArticleHtml } from '~/server/db/html';
-import { upsertAnalysis, getAnalysis } from '~/server/db/analysis';
 import { getAiCategories } from '~/server/db/settings';
+import { formatDebugPreview, formatSecretStatus, isAiAnalysisDebugEnabled } from '../utils/ai-debug';
 import { buildUnifiedPrompt } from './prompts/unified';
 
 export type AnalysisType = 'summary' | 'classification' | 'style';
@@ -76,11 +77,8 @@ export function extractArticleMarkdown(html: string): string {
 
   // Remove empty links and spans that don't add content
   turndown.addRule('emptyElements', {
-    filter: (node) => {
-      return (
-        (node.nodeName === 'A' || node.nodeName === 'SPAN') &&
-        !node.textContent?.trim()
-      );
+    filter: node => {
+      return (node.nodeName === 'A' || node.nodeName === 'SPAN') && !node.textContent?.trim();
     },
     replacement: () => '',
   });
@@ -88,9 +86,7 @@ export function extractArticleMarkdown(html: string): string {
   let markdown = turndown.turndown(contentHtml);
 
   // Clean up excessive whitespace
-  markdown = markdown
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  markdown = markdown.replace(/\n{3,}/g, '\n\n').trim();
 
   // Truncate if too long
   if (markdown.length > MAX_TEXT_LENGTH) {
@@ -103,10 +99,7 @@ export function extractArticleMarkdown(html: string): string {
 /**
  * Call OpenAI-compatible API for a chat completion.
  */
-async function createCompletion(
-  system: string,
-  user: string,
-): Promise<{ content: string; tokensUsed: number }> {
+async function createCompletion(system: string, user: string): Promise<{ content: string; tokensUsed: number }> {
   const client = getOpenAIClient();
   const config = useRuntimeConfig();
 
@@ -150,15 +143,34 @@ interface UnifiedAnalysisResponse {
   quality?: number;
 }
 
+function logAiDebug(phase: string, payload: Record<string, unknown>): void {
+  const config = useRuntimeConfig();
+  if (!isAiAnalysisDebugEnabled(config.debugAiAnalysis)) {
+    return;
+  }
+
+  console.log(`[ai][debug] ${phase}`, payload);
+}
+
+function summarizeAnalysisResult(parsed: UnifiedAnalysisResponse): Record<string, unknown> {
+  return {
+    summaryLength: parsed.summary?.length || 0,
+    keywordCount: parsed.keywords?.length || 0,
+    category: parsed.category || '',
+    tagCount: parsed.tags?.length || 0,
+    topicLength: parsed.topic?.length || 0,
+    styleLength: parsed.style?.length || 0,
+    readability: parsed.readability ?? null,
+    quality: parsed.quality ?? null,
+  };
+}
+
 /**
  * Analyze a single article with a unified prompt.
  * One API call returns summary + classification + style,
  * stored as separate rows for backward compatibility.
  */
-export async function analyzeArticle(
-  url: string,
-  force = false,
-): Promise<AnalyzeResult[]> {
+export async function analyzeArticle(url: string, force = false): Promise<AnalyzeResult[]> {
   // Fetch HTML from database
   const htmlRow = getArticleHtml(url);
   if (!htmlRow) {
@@ -189,21 +201,74 @@ export async function analyzeArticle(
   }
 
   // Build unified prompt with dynamic categories
+  const config = useRuntimeConfig();
   const categories = getAiCategories();
   const { system, user } = buildUnifiedPrompt(htmlRow.title, markdown, categories);
+  const requestStartedAt = Date.now();
+
+  logAiDebug('request', {
+    url,
+    title: htmlRow.title,
+    force,
+    model: config.aiModel,
+    provider: config.aiProvider,
+    baseUrl: config.aiBaseUrl || '[default]',
+    apiKeyStatus: formatSecretStatus(config.aiApiKey),
+    markdownLength: markdown.length,
+    markdownPreview: formatDebugPreview(markdown),
+    categoryCount: categories.length,
+    categories,
+    systemPreview: formatDebugPreview(system),
+    userPreview: formatDebugPreview(user),
+  });
 
   // Single API call
-  const { content, tokensUsed } = await createCompletion(system, user);
+  let content: string;
+  let tokensUsed: number;
+  try {
+    ({ content, tokensUsed } = await createCompletion(system, user));
+  } catch (error) {
+    logAiDebug('request-error', {
+      url,
+      title: htmlRow.title,
+      model: config.aiModel,
+      provider: config.aiProvider,
+      durationMs: Date.now() - requestStartedAt,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+
+  const durationMs = Date.now() - requestStartedAt;
+
+  logAiDebug('response', {
+    url,
+    title: htmlRow.title,
+    model: config.aiModel,
+    provider: config.aiProvider,
+    durationMs,
+    tokensUsed,
+    rawPreview: formatDebugPreview(content),
+  });
 
   // Parse response
   let parsed: UnifiedAnalysisResponse;
   try {
     parsed = JSON.parse(content);
-  } catch {
+  } catch (error) {
+    logAiDebug('parse-error', {
+      url,
+      title: htmlRow.title,
+      model: config.aiModel,
+      provider: config.aiProvider,
+      durationMs,
+      tokensUsed,
+      rawPreview: formatDebugPreview(content),
+      error: error instanceof Error ? error.message : String(error),
+    });
     throw new Error(`Failed to parse AI response as JSON: ${content.slice(0, 200)}`);
   }
 
-  const config = useRuntimeConfig();
   const now = Math.floor(Date.now() / 1000);
   const perTypeTokens = Math.ceil(tokensUsed / 3);
 
@@ -242,6 +307,15 @@ export async function analyzeArticle(
     });
     results.push({ type, result, tokensUsed: perTypeTokens });
   }
+
+  logAiDebug('result', {
+    url,
+    title: htmlRow.title,
+    durationMs,
+    tokensUsed,
+    perTypeTokens,
+    parsedSummary: summarizeAnalysisResult(parsed),
+  });
 
   console.log(`[ai] Unified analysis done for: ${htmlRow.title} (${tokensUsed} tokens)`);
   return results;
