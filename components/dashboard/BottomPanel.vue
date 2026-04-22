@@ -78,14 +78,15 @@ function login() {
 const logoutBtnLoading = ref(false);
 
 async function logout() {
-  logoutBtnLoading.value = true;
-  const { statusCode, statusText } = await request<LogoutResponse>('/api/web/mp/logout');
-  if (statusCode === 200) {
+  try {
+    logoutBtnLoading.value = true;
+    await request<LogoutResponse>('/api/web/mp/logout');
     loginAccount.value = null;
-  } else {
-    alert(statusText);
+  } catch (error: any) {
+    alert(error?.message || '退出失败，请稍后重试');
+  } finally {
+    logoutBtnLoading.value = false;
   }
-  logoutBtnLoading.value = false;
 }
 
 let timer: number;
