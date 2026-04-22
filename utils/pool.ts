@@ -1,41 +1,12 @@
 import dayjs from 'dayjs';
 import PQueue from 'p-queue';
-import { v4 as uuid } from 'uuid';
 import { sleep } from '#shared/utils/helpers';
 import usePreferences from '~/composables/usePreferences';
 import { PUBLIC_PROXY_LIST } from '~/config/public-proxy';
 import type { Preferences } from '~/types/preferences';
 import type { DownloadableArticle } from '~/types/types';
 import type { AudioResource, VideoResource } from '~/types/video';
-
-/**
- * 代理实例
- */
-export interface ProxyInstance {
-  // 唯一标识
-  id: string;
-
-  // 代理地址
-  address: string;
-
-  // 是否正在被使用
-  busy: boolean;
-
-  // 是否处于冷静期
-  cooldown: boolean;
-
-  // 使用次数
-  usageCount: number;
-
-  // 成功次数
-  successCount: number;
-
-  // 失败次数
-  failureCount: number;
-
-  // 下载流量
-  traffic: number;
-}
+import { ProxyManager } from '~/utils/download/ProxyManager';
 
 // 使用代理下载的资源类型
 type DownloadResource =
@@ -71,110 +42,15 @@ function now() {
   return dayjs(new Date()).format('HH:mm:ss.SSS');
 }
 
-class ProxyPool {
-  proxies: ProxyInstance[] = [];
-
-  constructor(proxyUrls: string[]) {
-    this.proxies = proxyUrls.map(url => ({
-      id: uuid(),
-      address: url,
-      busy: false,
-      cooldown: false,
-      usageCount: 0,
-      successCount: 0,
-      failureCount: 0,
-      traffic: 0,
-    }));
-  }
-
-  /**
-   * 初始化代理池
-   * 可以传入新的代理地址列表（私有代理地址）
-   */
-  init(proxyUrls: string[] = []) {
-    if (proxyUrls.length > 0) {
-      this.proxies = proxyUrls.map(url => ({
-        id: uuid(),
-        address: url,
-        busy: false,
-        cooldown: false,
-        usageCount: 0,
-        successCount: 0,
-        failureCount: 0,
-        traffic: 0,
-      }));
-    } else {
-      this.proxies.forEach(proxy => {
-        proxy.busy = false;
-        proxy.cooldown = false;
-        proxy.usageCount = 0;
-        proxy.successCount = 0;
-        proxy.failureCount = 0;
-      });
-    }
-  }
-
-  /**
-   * 获取可用代理
-   */
-  async getAvailableProxy() {
-    let time = 0;
-    while (true) {
-      for (const proxy of this.proxies) {
-        if (!proxy.busy && !proxy.cooldown) {
-          proxy.busy = true;
-          proxy.usageCount++;
-          return proxy;
-        }
-      }
-      // 如果没有可用代理，稍微等待一下
-      await sleep(100);
-      time += 100;
-      if (time >= 60_000) {
-        // 超时1分钟
-        throw new Error('无可用代理');
-      }
-    }
-  }
-
-  /**
-   * 释放代理
-   * @param proxy 代理对象
-   * @param success 使用当前代理的本次下载是否成功
-   */
-  releaseProxy(proxy: ProxyInstance, success: boolean) {
-    proxy.busy = false;
-
-    if (success) {
-      proxy.successCount++;
-    } else {
-      proxy.failureCount++;
-      proxy.cooldown = true;
-
-      // 2秒冷却时间
-      setTimeout(() => {
-        proxy.cooldown = false;
-      }, 2_000);
-
-      if (proxy.failureCount >= 10 && proxy.successCount === 0) {
-        // 代理被识别为不可用，从代理池中移除
-        console.warn(`代理 ${proxy.address} 不可用，将被移除`);
-        this.removeProxy(proxy);
-      }
-    }
-  }
-
-  /**
-   * 移除代理
-   */
-  removeProxy(proxy: ProxyInstance) {
-    this.proxies = this.proxies.filter(p => p.id !== proxy.id);
-  }
-}
-
-// 代理池
-export const pool = new ProxyPool(PUBLIC_PROXY_LIST);
 const preferences: Ref<Preferences> = usePreferences() as unknown as Ref<Preferences>;
+
+function getConfiguredProxyList(): string[] {
+  const privateProxy = ((preferences.value as Preferences).privateProxyList || []).filter(
+    proxy => proxy.length > 0 && proxy.startsWith('http')
+  );
+
+  return privateProxy.length > 0 ? privateProxy : PUBLIC_PROXY_LIST;
+}
 
 /**
  * 使用代理 proxy 下载资源
@@ -183,13 +59,13 @@ const preferences: Ref<Preferences> = usePreferences() as unknown as Ref<Prefere
  * @param downloadFn
  */
 async function downloadResource<T extends DownloadResource>(
-  proxy: ProxyInstance,
+  proxy: string,
   resource: T,
   downloadFn: DownloadFn<T>
 ): Promise<[boolean, number]> {
   try {
     // 执行下载任务
-    const size = await downloadFn(resource, proxy.address);
+    const size = await downloadFn(resource, proxy);
     return [true, size];
   } catch (error) {
     return [false, 0];
@@ -205,7 +81,7 @@ async function downloadResource<T extends DownloadResource>(
  * @param maxRetries
  */
 async function downloadWithRetry<T extends DownloadResource>(
-  pool: ProxyPool,
+  proxyManager: ProxyManager,
   resource: T,
   downloadFn: DownloadFn<T>,
   useProxy = true,
@@ -233,12 +109,16 @@ async function downloadWithRetry<T extends DownloadResource>(
 
     if (useProxy) {
       // 使用代理下载
-      const proxy = await pool.getAvailableProxy();
+      const proxy = proxyManager.getBestProxy();
       [success, size] = await downloadResource<T>(proxy, resource, downloadFn);
-      pool.releaseProxy(proxy, success);
+      if (success) {
+        proxyManager.recordSuccess(proxy);
+      } else {
+        proxyManager.recordFailure(proxy);
+      }
     } else {
       // 不使用代理下载
-      [success, size] = await downloadResource<T>({} as ProxyInstance, resource, downloadFn);
+      [success, size] = await downloadResource<T>('', resource, downloadFn);
     }
 
     if (success) {
@@ -273,8 +153,13 @@ async function downloadWithRetry<T extends DownloadResource>(
  * @param downloadFn
  * @param useProxy
  */
-async function download<T extends DownloadResource>(resource: T, downloadFn: DownloadFn<T>, useProxy = true) {
-  return await downloadWithRetry<T>(pool, resource, downloadFn, useProxy);
+async function download<T extends DownloadResource>(
+  proxyManager: ProxyManager,
+  resource: T,
+  downloadFn: DownloadFn<T>,
+  useProxy = true
+) {
+  return await downloadWithRetry<T>(proxyManager, resource, downloadFn, useProxy);
 }
 
 /**
@@ -288,16 +173,11 @@ export async function downloads<T extends DownloadResource>(
   downloadFn: DownloadFn<T>,
   useProxy = true
 ) {
-  // 检查是否设置了私有代理地址
-  const privateProxy = ((preferences.value as Preferences).privateProxyList || []).filter(
-    proxy => proxy.length > 0 && proxy.startsWith('http')
-  );
+  const proxies = getConfiguredProxyList();
+  const proxyManager = new ProxyManager(proxies);
 
-  // 初始化 pool
-  pool.init(privateProxy.length > 0 ? privateProxy : PUBLIC_PROXY_LIST);
+  const queue = new PQueue({ concurrency: proxies.length });
 
-  const queue = new PQueue({ concurrency: pool.proxies.length });
-
-  const tasks = resources.map(resource => queue.add(() => download<T>(resource, downloadFn, useProxy)));
+  const tasks = resources.map(resource => queue.add(() => download<T>(proxyManager, resource, downloadFn, useProxy)));
   await Promise.all(tasks);
 }
