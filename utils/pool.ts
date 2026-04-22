@@ -2,7 +2,9 @@ import dayjs from 'dayjs';
 import PQueue from 'p-queue';
 import { v4 as uuid } from 'uuid';
 import { sleep } from '#shared/utils/helpers';
+import usePreferences from '~/composables/usePreferences';
 import { PUBLIC_PROXY_LIST } from '~/config/public-proxy';
+import type { Preferences } from '~/types/preferences';
 import type { DownloadableArticle } from '~/types/types';
 import type { AudioResource, VideoResource } from '~/types/video';
 
@@ -172,6 +174,7 @@ class ProxyPool {
 
 // 代理池
 export const pool = new ProxyPool(PUBLIC_PROXY_LIST);
+const preferences: Ref<Preferences> = usePreferences() as unknown as Ref<Preferences>;
 
 /**
  * 使用代理 proxy 下载资源
@@ -286,18 +289,12 @@ export async function downloads<T extends DownloadResource>(
   useProxy = true
 ) {
   // 检查是否设置了私有代理地址
-  const privateProxy: string[] = [];
-  try {
-    const proxy = JSON.parse(window.localStorage.getItem('wechat-proxy')!);
-    if (Array.isArray(proxy) && proxy.length > 0) {
-      privateProxy.push(...proxy);
-    }
-  } catch (e) {
-    console.log(e);
-  }
+  const privateProxy = ((preferences.value as Preferences).privateProxyList || []).filter(
+    proxy => proxy.length > 0 && proxy.startsWith('http')
+  );
 
   // 初始化 pool
-  pool.init(privateProxy);
+  pool.init(privateProxy.length > 0 ? privateProxy : PUBLIC_PROXY_LIST);
 
   const queue = new PQueue({ concurrency: pool.proxies.length });
 
