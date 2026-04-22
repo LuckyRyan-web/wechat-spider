@@ -18,7 +18,7 @@ async function onAnalyze(force = false) {
   const url = urlInput.value.trim();
   if (!url) return;
   try {
-    await analyze(url, undefined, force);
+    await analyze(url, force);
   } catch {
     // error is handled by composable
   }

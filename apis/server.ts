@@ -375,16 +375,11 @@ export async function fetchAiAnalysisResult(url: string): Promise<AiAnalysisResu
  */
 export async function triggerAiAnalysis(
   url: string,
-  types?: AiAnalysisType[],
   force = false
 ): Promise<AiAnalysisResult[]> {
   const response = await $fetch<{ success: boolean; results: TriggerAiAnalysisRow[] }>('/api/ai/analyze', {
     method: 'POST',
-    body: {
-      url,
-      ...(types ? { types } : {}),
-      force,
-    },
+    body: { url, force },
   });
 
   return response.results.map(item => normalizeAiAnalysisResult(item));

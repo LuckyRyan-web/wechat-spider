@@ -39,7 +39,7 @@ export default (initialUrl = '') => {
     }
   }
 
-  async function analyze(targetUrl = url.value, types?: AiAnalysisType[], force = false) {
+  async function analyze(targetUrl = url.value, force = false) {
     if (!targetUrl) {
       error.value = 'url is required';
       return [];
@@ -50,7 +50,7 @@ export default (initialUrl = '') => {
     url.value = targetUrl;
 
     try {
-      await triggerAiAnalysis(targetUrl, types, force);
+      await triggerAiAnalysis(targetUrl, force);
       return await loadResult(targetUrl);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

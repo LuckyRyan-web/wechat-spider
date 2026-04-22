@@ -10,6 +10,7 @@
         <SettingExport />
         <SettingMisc />
       </div>
+      <SettingAiCategories />
       <!--      <div>-->
       <!--        <SettingDisplay />-->
       <!--      </div>-->

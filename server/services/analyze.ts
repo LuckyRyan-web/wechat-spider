@@ -1,17 +1,16 @@
-import { ALL_ANALYSIS_TYPES, type AnalysisType, analyzeArticle } from '~/server/ai';
+import { analyzeArticle } from '~/server/ai';
 import { getArticlesWithoutAnalysis } from '~/server/db/analysis';
 import { createTaskRun, updateTaskRun } from '~/server/db/tasks';
 
 /**
  * Analyze all unanalyzed articles for a specific account.
- * Processes each analysis type sequentially, with breakpoint resume.
+ * Uses unified single-call analysis (summary + classification + style).
  */
 export async function analyzeAccountArticles(fakeid: string): Promise<{
   analyzed: number;
   errors: number;
   error?: string;
   stoppedDueToQuota?: boolean;
-  stoppedOnType?: AnalysisType;
 }> {
   const config = useRuntimeConfig();
   if (!config.aiApiKey) {
@@ -32,48 +31,37 @@ export async function analyzeAccountArticles(fakeid: string): Promise<{
   let totalAnalyzed = 0;
   let totalErrors = 0;
   let stoppedDueToQuota = false;
-  let stoppedOnType: AnalysisType | undefined;
 
   try {
-    for (const analysisType of ALL_ANALYSIS_TYPES) {
-      const articles = getArticlesWithoutAnalysis(analysisType, fakeid, 50);
+    // Find articles that haven't been analyzed yet
+    // Check by 'summary' type — unified call stores all 3 types at once
+    const articles = getArticlesWithoutAnalysis('summary', fakeid, 50);
 
-      for (const article of articles) {
-        try {
-          await analyzeArticle(article.url, [analysisType]);
-          totalAnalyzed++;
-          console.log(`[analyze] ${analysisType} done for: ${article.title}`);
-        } catch (err: any) {
-          totalErrors++;
-          console.warn(`[analyze] ${analysisType} failed for ${article.url}:`, err?.message);
+    for (const article of articles) {
+      try {
+        await analyzeArticle(article.url);
+        totalAnalyzed++;
+        console.log(`[analyze] done for: ${article.title}`);
+      } catch (err: any) {
+        totalErrors++;
+        console.warn(`[analyze] failed for ${article.url}:`, err?.message);
 
-          // Stop batch on quota/rate limit errors
-          if (isQuotaError(err)) {
-            stoppedDueToQuota = true;
-            stoppedOnType = analysisType;
-            console.warn(`[analyze] Quota/rate limit hit, stopping remaining batch at type ${analysisType}`);
-            break;
-          }
+        // Stop batch on quota/rate limit errors
+        if (isQuotaError(err)) {
+          stoppedDueToQuota = true;
+          console.warn('[analyze] Quota/rate limit hit, stopping batch');
+          break;
         }
-
-        // Rate limiting: 1 second between API calls
-        await new Promise(resolve => setTimeout(resolve, 1000));
       }
 
-      if (stoppedDueToQuota) {
-        break;
-      }
+      // Rate limiting: 1 second between API calls
+      await new Promise(resolve => setTimeout(resolve, 1000));
     }
 
     const result = JSON.stringify({
       analyzed: totalAnalyzed,
       errors: totalErrors,
-      ...(stoppedDueToQuota
-        ? {
-            stopped_due_to_quota: true,
-            stopped_on_type: stoppedOnType,
-          }
-        : {}),
+      ...(stoppedDueToQuota ? { stopped_due_to_quota: true } : {}),
     });
     updateTaskRun(taskId, {
       status: 'completed',
@@ -82,17 +70,12 @@ export async function analyzeAccountArticles(fakeid: string): Promise<{
     });
 
     console.log(
-      `[analyze] ${fakeid}: ${totalAnalyzed} analyzed, ${totalErrors} errors${stoppedDueToQuota ? `, stopped at ${stoppedOnType}` : ''}`
+      `[analyze] ${fakeid}: ${totalAnalyzed} analyzed, ${totalErrors} errors${stoppedDueToQuota ? ', stopped due to quota' : ''}`
     );
     return {
       analyzed: totalAnalyzed,
       errors: totalErrors,
-      ...(stoppedDueToQuota
-        ? {
-            stoppedDueToQuota: true,
-            stoppedOnType,
-          }
-        : {}),
+      ...(stoppedDueToQuota ? { stoppedDueToQuota: true } : {}),
     };
   } catch (err: any) {
     const errorMsg = err?.message || String(err);

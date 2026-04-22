@@ -1,24 +1,15 @@
 import OpenAI from 'openai';
 import * as cheerio from 'cheerio';
-import { readFile } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import TurndownService from 'turndown';
 import { getArticleHtml } from '~/server/db/html';
 import { upsertAnalysis, getAnalysis } from '~/server/db/analysis';
-import { buildSummaryPrompt } from './prompts/summary';
-import { buildClassificationPrompt } from './prompts/classification';
-import { buildStylePrompt } from './prompts/style';
+import { getAiCategories } from '~/server/db/settings';
+import { buildUnifiedPrompt } from './prompts/unified';
 
 export type AnalysisType = 'summary' | 'classification' | 'style';
 export const ALL_ANALYSIS_TYPES: AnalysisType[] = ['summary', 'classification', 'style'];
 
 const MAX_TEXT_LENGTH = 12000;
-const MAX_IMAGES = 5;
-
-const PROMPT_BUILDERS: Record<AnalysisType, (title: string, text: string) => { system: string; user: string }> = {
-  summary: buildSummaryPrompt,
-  classification: buildClassificationPrompt,
-  style: buildStylePrompt,
-};
 
 // Singleton OpenAI client
 let openaiClient: OpenAI | null = null;
@@ -43,127 +34,81 @@ function getOpenAIClient(): OpenAI {
 }
 
 /**
- * Extract readable text from article HTML using cheerio.
- * Targets WeChat article-specific selectors.
+ * Extract article content as Markdown using Turndown.
+ * Targets WeChat article-specific selectors, converts HTML structure
+ * to Markdown to preserve headings, lists, bold, links, etc.
  */
-export function extractArticleText(html: string): string {
+export function extractArticleMarkdown(html: string): string {
   const $ = cheerio.load(html);
 
   // Remove non-content elements
   $('script, style, noscript, iframe, svg, head, nav, footer, header').remove();
 
+  // Remove images (not useful for text-based AI analysis)
+  $('img').remove();
+
   // Try WeChat-specific content selectors
-  let text = '';
+  let contentHtml = '';
   const selectors = ['#js_content', '.rich_media_content', '#js_article', 'article'];
   for (const selector of selectors) {
     const el = $(selector);
     if (el.length) {
-      text = el.text();
+      contentHtml = el.html() || '';
       break;
     }
   }
 
   // Fallback to body
-  if (!text) {
-    text = $('body').text();
+  if (!contentHtml) {
+    contentHtml = $('body').html() || '';
   }
 
-  // Clean up whitespace
-  text = text.replace(/\s+/g, ' ').trim();
-
-  // Truncate if too long
-  if (text.length > MAX_TEXT_LENGTH) {
-    text = text.slice(0, MAX_TEXT_LENGTH) + '...(内容已截断)';
+  if (!contentHtml.trim()) {
+    return '';
   }
 
-  return text;
-}
-
-export interface ImageContent {
-  base64: string;
-  mimeType: string;
-}
-
-export interface ArticleContent {
-  text: string;
-  images: ImageContent[];
-}
-
-/**
- * Extract readable text and local images from article HTML.
- * Images are read from local filesystem and converted to base64.
- */
-export async function extractArticleContent(html: string): Promise<ArticleContent> {
-  const text = extractArticleText(html);
-
-  const $ = cheerio.load(html);
-  const imagePaths: string[] = [];
-
-  // Collect local image paths (/_images/fakeid/hash.ext)
-  $('img').each((_, el) => {
-    if (imagePaths.length >= MAX_IMAGES) return false;
-    const src = $(el).attr('src') || '';
-    if (src.startsWith('/_images/')) {
-      imagePaths.push(src.replace('/_images/', ''));
-    }
+  // Convert HTML to Markdown
+  const turndown = new TurndownService({
+    headingStyle: 'atx',
+    bulletListMarker: '-',
+    codeBlockStyle: 'fenced',
   });
 
-  const images: ImageContent[] = [];
-  const runtimeConfig = useRuntimeConfig();
-  const dataDir = resolve(runtimeConfig.dbPath || '.data/db.sqlite', '..');
+  // Remove empty links and spans that don't add content
+  turndown.addRule('emptyElements', {
+    filter: (node) => {
+      return (
+        (node.nodeName === 'A' || node.nodeName === 'SPAN') &&
+        !node.textContent?.trim()
+      );
+    },
+    replacement: () => '',
+  });
 
-  for (const relativePath of imagePaths) {
-    try {
-      const fullPath = join(dataDir, 'images', relativePath);
-      const buffer = await readFile(fullPath);
-      const ext = relativePath.split('.').pop()?.toLowerCase() || 'jpg';
-      const mimeMap: Record<string, string> = {
-        jpg: 'image/jpeg',
-        jpeg: 'image/jpeg',
-        png: 'image/png',
-        gif: 'image/gif',
-        webp: 'image/webp',
-      };
-      images.push({
-        base64: buffer.toString('base64'),
-        mimeType: mimeMap[ext] || 'image/jpeg',
-      });
-    } catch {
-      // Image file not found, skip
-    }
+  let markdown = turndown.turndown(contentHtml);
+
+  // Clean up excessive whitespace
+  markdown = markdown
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  // Truncate if too long
+  if (markdown.length > MAX_TEXT_LENGTH) {
+    markdown = markdown.slice(0, MAX_TEXT_LENGTH) + '\n\n...(内容已截断)';
   }
 
-  return { text, images };
+  return markdown;
 }
-
-type UserMessageContent =
-  | string
-  | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>;
 
 /**
  * Call OpenAI-compatible API for a chat completion.
- * Supports multimodal input with images.
  */
 async function createCompletion(
   system: string,
   user: string,
-  images?: ImageContent[],
 ): Promise<{ content: string; tokensUsed: number }> {
   const client = getOpenAIClient();
   const config = useRuntimeConfig();
-
-  let userContent: UserMessageContent;
-  if (images && images.length > 0) {
-    userContent = [
-      { type: 'text', text: user },
-      ...images.map(img => ({
-        type: 'image_url' as const,
-        image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
-      })),
-    ];
-  } else {
-    userContent = user;
-  }
 
   const response = await client.chat.completions.create({
     model: config.aiModel,
@@ -171,7 +116,7 @@ async function createCompletion(
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: system },
-      { role: 'user', content: userContent },
+      { role: 'user', content: user },
     ],
   });
 
@@ -189,12 +134,29 @@ export interface AnalyzeResult {
 }
 
 /**
- * Analyze a single article. Supports selective types and force re-analysis.
- * Uses multimodal input when local images are available.
+ * Unified AI response structure from the single analysis call.
+ */
+interface UnifiedAnalysisResponse {
+  // Summary
+  summary?: string;
+  keywords?: string[];
+  // Classification
+  category?: string;
+  tags?: string[];
+  topic?: string;
+  // Style
+  style?: string;
+  readability?: number;
+  quality?: number;
+}
+
+/**
+ * Analyze a single article with a unified prompt.
+ * One API call returns summary + classification + style,
+ * stored as separate rows for backward compatibility.
  */
 export async function analyzeArticle(
   url: string,
-  types: AnalysisType[] = ALL_ANALYSIS_TYPES,
   force = false,
 ): Promise<AnalyzeResult[]> {
   // Fetch HTML from database
@@ -203,55 +165,84 @@ export async function analyzeArticle(
     throw new Error(`Article HTML not found for url: ${url}`);
   }
 
-  // Extract text and images
-  const articleContent = await extractArticleContent(htmlRow.html);
-  if (articleContent.text.length < 50) {
+  // Check if all analysis types already exist (unless force)
+  if (!force) {
+    const existingResults: AnalyzeResult[] = [];
+    let allExist = true;
+    for (const type of ALL_ANALYSIS_TYPES) {
+      const existing = getAnalysis(url, type);
+      if (existing) {
+        existingResults.push({ type, result: JSON.parse(existing.result), tokensUsed: 0, skipped: true });
+      } else {
+        allExist = false;
+      }
+    }
+    if (allExist) {
+      return existingResults;
+    }
+  }
+
+  // Extract content as Markdown
+  const markdown = extractArticleMarkdown(htmlRow.html);
+  if (markdown.length < 50) {
     throw new Error('Article text too short for analysis (< 50 chars)');
   }
 
-  if (articleContent.images.length > 0) {
-    console.log(`[ai] Multimodal analysis with ${articleContent.images.length} images for: ${htmlRow.title}`);
+  // Build unified prompt with dynamic categories
+  const categories = getAiCategories();
+  const { system, user } = buildUnifiedPrompt(htmlRow.title, markdown, categories);
+
+  // Single API call
+  const { content, tokensUsed } = await createCompletion(system, user);
+
+  // Parse response
+  let parsed: UnifiedAnalysisResponse;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    throw new Error(`Failed to parse AI response as JSON: ${content.slice(0, 200)}`);
   }
 
   const config = useRuntimeConfig();
+  const now = Math.floor(Date.now() / 1000);
+  const perTypeTokens = Math.ceil(tokensUsed / 3);
+
+  // Split unified response into 3 rows for backward compatibility
+  const summaryResult = {
+    summary: parsed.summary || '',
+    keywords: parsed.keywords || [],
+  };
+  const classificationResult = {
+    category: parsed.category || '其他',
+    tags: parsed.tags || [],
+    topic: parsed.topic || '',
+  };
+  const styleResult = {
+    style: parsed.style || '',
+    readability: parsed.readability ?? 0,
+    quality: parsed.quality ?? 0,
+  };
+
+  const typeResults: { type: AnalysisType; result: Record<string, unknown> }[] = [
+    { type: 'summary', result: summaryResult },
+    { type: 'classification', result: classificationResult },
+    { type: 'style', result: styleResult },
+  ];
+
   const results: AnalyzeResult[] = [];
-
-  for (const type of types) {
-    // Skip if already analyzed (unless force)
-    if (!force) {
-      const existing = getAnalysis(url, type);
-      if (existing) {
-        results.push({ type, result: JSON.parse(existing.result), tokensUsed: 0, skipped: true });
-        continue;
-      }
-    }
-
-    // Build prompt and call AI with images
-    const promptBuilder = PROMPT_BUILDERS[type];
-    const { system, user } = promptBuilder(htmlRow.title, articleContent.text);
-    const { content, tokensUsed } = await createCompletion(system, user, articleContent.images);
-
-    // Parse and validate JSON response
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(content);
-    } catch {
-      throw new Error(`Failed to parse AI response as JSON for type ${type}: ${content.slice(0, 100)}`);
-    }
-
-    // Save to database
+  for (const { type, result } of typeResults) {
     upsertAnalysis({
       url,
       analysis_type: type,
-      result: JSON.stringify(parsed),
+      result: JSON.stringify(result),
       model: config.aiModel,
       provider: config.aiProvider,
-      tokens_used: tokensUsed,
-      created_at: Math.floor(Date.now() / 1000),
+      tokens_used: perTypeTokens,
+      created_at: now,
     });
-
-    results.push({ type, result: parsed, tokensUsed });
+    results.push({ type, result, tokensUsed: perTypeTokens });
   }
 
+  console.log(`[ai] Unified analysis done for: ${htmlRow.title} (${tokensUsed} tokens)`);
   return results;
 }
