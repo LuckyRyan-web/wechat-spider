@@ -1,19 +1,29 @@
 import * as cheerio from 'cheerio';
-import { getActiveCookie, getActiveToken } from './session';
-import { downloadAndSaveImage } from './images';
-import { upsertArticles, getLatestArticleTime, type ArticleRow } from '~/server/db/articles';
-import { upsertArticleHtml, getArticlesWithoutHtml } from '~/server/db/html';
+import { getWatchArticleListIntervalMs, getWatchHtmlFetchIntervalMs } from '#shared/utils/sync-intervals';
+import { type ArticleRow, getLatestArticleTime, upsertArticles } from '~/server/db/articles';
+import { getArticlesWithoutHtml, upsertArticleHtml } from '~/server/db/html';
+import { getWatchArticleListIntervalSeconds, getWatchHtmlFetchIntervalSeconds } from '~/server/db/settings';
 import { createTaskRun, updateTaskRun } from '~/server/db/tasks';
 import type { AppMsgEx, PublishInfo, PublishPage } from '~/types/types';
+import { downloadAndSaveImage } from './images';
+import { getActiveCookie, getActiveToken } from './session';
 
-const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36 WAE/1.0';
+const USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36 WAE/1.0';
 const ARTICLE_PAGE_SIZE = 20;
+
+function wait(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
 /**
  * Crawl articles for a specific account.
  * Returns a summary of what was crawled.
  */
-export async function crawlAccount(fakeid: string): Promise<{ newArticles: number; newHtml: number; error?: string }> {
+export async function crawlAccount(
+  fakeid: string,
+  options: { watchArticleListIntervalSeconds?: number | string; watchHtmlFetchIntervalSeconds?: number | string } = {}
+): Promise<{ newArticles: number; newHtml: number; error?: string }> {
   // Validate session
   const cookie = await getActiveCookie();
   const token = await getActiveToken();
@@ -33,11 +43,18 @@ export async function crawlAccount(fakeid: string): Promise<{ newArticles: numbe
   });
 
   try {
+    const articleListIntervalMs = getWatchArticleListIntervalMs(
+      options.watchArticleListIntervalSeconds ?? getWatchArticleListIntervalSeconds()
+    );
+    const htmlFetchIntervalMs = getWatchHtmlFetchIntervalMs(
+      options.watchHtmlFetchIntervalSeconds ?? getWatchHtmlFetchIntervalSeconds()
+    );
+
     // Phase 1: Fetch article list (incremental)
-    const newArticles = await fetchArticleList(fakeid, cookie, token);
+    const newArticles = await fetchArticleList(fakeid, cookie, token, articleListIntervalMs);
 
     // Phase 2: Fetch HTML for articles that don't have it yet
-    const newHtml = await fetchMissingHtml(fakeid);
+    const newHtml = await fetchMissingHtml(fakeid, htmlFetchIntervalMs);
 
     // Update task run
     const result = JSON.stringify({ new_articles: newArticles, new_html: newHtml });
@@ -64,28 +81,34 @@ export async function crawlAccount(fakeid: string): Promise<{ newArticles: numbe
 /**
  * Fetch article list from WeChat MP API. Incremental: stops when reaching already-known articles.
  */
-async function fetchArticleList(fakeid: string, cookie: string, token: string): Promise<number> {
+async function fetchArticleList(
+  fakeid: string,
+  cookie: string,
+  token: string,
+  crawlIntervalMs: number
+): Promise<number> {
   const latestTime = getLatestArticleTime(fakeid);
   let begin = 0;
   let totalNew = 0;
 
   while (true) {
     const response = await fetch(
-      'https://mp.weixin.qq.com/cgi-bin/appmsgpublish?' + new URLSearchParams({
-        sub: 'list',
-        search_field: 'null',
-        begin: String(begin),
-        count: String(ARTICLE_PAGE_SIZE),
-        query: '',
-        fakeid: fakeid,
-        type: '101_1',
-        free_publish_type: '1',
-        sub_action: 'list_ex',
-        token: token,
-        lang: 'zh_CN',
-        f: 'json',
-        ajax: '1',
-      }),
+      'https://mp.weixin.qq.com/cgi-bin/appmsgpublish?' +
+        new URLSearchParams({
+          sub: 'list',
+          search_field: 'null',
+          begin: String(begin),
+          count: String(ARTICLE_PAGE_SIZE),
+          query: '',
+          fakeid: fakeid,
+          type: '101_1',
+          free_publish_type: '1',
+          sub_action: 'list_ex',
+          token: token,
+          lang: 'zh_CN',
+          f: 'json',
+          ajax: '1',
+        }),
       {
         headers: {
           Cookie: cookie,
@@ -93,7 +116,7 @@ async function fetchArticleList(fakeid: string, cookie: string, token: string): 
           Origin: 'https://mp.weixin.qq.com',
           'User-Agent': USER_AGENT,
         },
-      },
+      }
     );
 
     const data = await response.json();
@@ -108,7 +131,7 @@ async function fetchArticleList(fakeid: string, cookie: string, token: string): 
     }
 
     const publishPage: PublishPage = JSON.parse(data.publish_page);
-    const publishList = publishPage.publish_list.filter((item) => !!item.publish_info);
+    const publishList = publishPage.publish_list.filter(item => !!item.publish_info);
 
     if (publishList.length === 0) {
       break; // No more articles
@@ -142,8 +165,8 @@ async function fetchArticleList(fakeid: string, cookie: string, token: string): 
 
     begin += ARTICLE_PAGE_SIZE;
 
-    // Rate limiting: wait 2 seconds between API calls to avoid triggering WeChat rate limits
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    // Rate limiting: wait between API calls to avoid triggering WeChat rate limits.
+    await wait(crawlIntervalMs);
   }
 
   return totalNew;
@@ -153,7 +176,7 @@ async function fetchArticleList(fakeid: string, cookie: string, token: string): 
  * Fetch HTML content for articles that don't have it yet.
  * Server-side: no CORS proxy needed, fetch directly.
  */
-async function fetchMissingHtml(fakeid: string): Promise<number> {
+async function fetchMissingHtml(fakeid: string, crawlIntervalMs: number): Promise<number> {
   const missing = getArticlesWithoutHtml(fakeid, 50);
 
   let fetched = 0;
@@ -184,11 +207,11 @@ async function fetchMissingHtml(fakeid: string): Promise<number> {
         fetched_at: Math.floor(Date.now() / 1000),
       });
       fetched++;
-
-      // Rate limiting: wait 1 second between fetches
-      await new Promise(resolve => setTimeout(resolve, 1000));
     } catch (err: any) {
       console.warn(`[crawl] HTML fetch error for ${link}:`, err?.message);
+    } finally {
+      // Rate limiting: wait between article HTML fetches.
+      await wait(crawlIntervalMs);
     }
   }
 
@@ -245,7 +268,7 @@ async function processArticleImages(html: string, fakeid: string): Promise<strin
     }
 
     // Rate limiting between image downloads
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await wait(500);
   }
 
   return $.html();

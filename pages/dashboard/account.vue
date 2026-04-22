@@ -12,6 +12,7 @@ import type {
 import { AgGridVue } from 'ag-grid-vue3';
 import { defu } from 'defu';
 import { formatTimeStamp } from '#shared/utils/helpers';
+import { getAccountSyncIntervalMs } from '#shared/utils/sync-intervals';
 import { getArticleList } from '~/apis';
 import { deleteServerArticlesByFakeid, fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
 import GlobalSearchAccountDialog from '~/components/global/SearchAccountDialog.vue';
@@ -51,7 +52,7 @@ interface ManagedAccountRow {
   last_update_time?: number;
 }
 
-function mapServerAccountSummaryToRow (account: ServerArticleAccountRow): ManagedAccountRow {
+function mapServerAccountSummaryToRow(account: ServerArticleAccountRow): ManagedAccountRow {
   return {
     fakeid: account.fakeid,
     completed: true,
@@ -66,7 +67,7 @@ function mapServerAccountSummaryToRow (account: ServerArticleAccountRow): Manage
   };
 }
 
-function createManagedAccountRow (
+function createManagedAccountRow(
   account: Pick<ManagedAccountRow, 'fakeid' | 'nickname' | 'round_head_img'>
 ): ManagedAccountRow {
   const timestamp = Math.round(Date.now() / 1000);
@@ -104,12 +105,12 @@ accountEventBus.on(event => {
 const searchAccountDialogRef = ref<typeof GlobalSearchAccountDialog | null>(null);
 
 const addBtnLoading = ref(false);
-function addAccount () {
+function addAccount() {
   if (!checkLogin()) return;
 
   searchAccountDialogRef.value!.open();
 }
-function upsertManagedAccountRow (account: Pick<ManagedAccountRow, 'fakeid' | 'nickname' | 'round_head_img'>) {
+function upsertManagedAccountRow(account: Pick<ManagedAccountRow, 'fakeid' | 'nickname' | 'round_head_img'>) {
   const existing = globalRowData.find(row => row.fakeid === account.fakeid);
   if (existing) {
     existing.nickname = account.nickname;
@@ -124,7 +125,7 @@ function upsertManagedAccountRow (account: Pick<ManagedAccountRow, 'fakeid' | 'n
   return row;
 }
 
-async function onSelectAccount (account: AccountInfo) {
+async function onSelectAccount(account: AccountInfo) {
   addBtnLoading.value = true;
   try {
     const row = upsertManagedAccountRow({
@@ -151,20 +152,78 @@ const isSyncing = ref(false);
 const syncingRowId = ref<string | null>(null);
 
 const syncTimer = ref<number | null>(null);
+let rejectSyncWait: ((reason?: any) => void) | null = null;
 
-async function updateRow (fakeid: string, overrides: Partial<ManagedAccountRow> = {}) {
+function consumeCanceledSync() {
+  if (!isCanceled.value) {
+    return null;
+  }
+
+  isCanceled.value = false;
+  return new Error('已取消同步');
+}
+
+function cancelPendingSyncWait() {
+  if (syncTimer.value) {
+    window.clearTimeout(syncTimer.value);
+    syncTimer.value = null;
+  }
+
+  if (rejectSyncWait) {
+    rejectSyncWait(new Error('已取消同步'));
+    rejectSyncWait = null;
+  }
+}
+
+async function waitForAccountSyncInterval() {
+  const canceledError = consumeCanceledSync();
+  if (canceledError) {
+    throw canceledError;
+  }
+
+  return new Promise<void>((resolve, reject) => {
+    rejectSyncWait = reject;
+    syncTimer.value = window.setTimeout(
+      () => {
+        syncTimer.value = null;
+        rejectSyncWait = null;
+
+        const canceledError = consumeCanceledSync();
+        if (canceledError) {
+          reject(canceledError);
+          return;
+        }
+
+        resolve();
+      },
+      getAccountSyncIntervalMs((preferences.value as unknown as Preferences).accountSyncSeconds)
+    );
+  });
+}
+
+function rejectLoadAccountArticle(e: any, promise: PromiseInstance) {
+  syncingRowId.value = null;
+  isSyncing.value = false;
+
+  if (e.message === 'session expired') {
+    modal.open(LoginModal);
+  }
+  promise.reject(e);
+}
+
+async function updateRow(fakeid: string, overrides: Partial<ManagedAccountRow> = {}) {
   const summaries = await fetchServerArticleAccounts();
   const summary = summaries.accounts.find(item => item.fakeid === fakeid);
   const rowNode = gridApi.value?.getRowNode(fakeid);
   const nextRow = summary
     ? {
-      ...mapServerAccountSummaryToRow(summary),
-      ...overrides,
-    }
+        ...mapServerAccountSummaryToRow(summary),
+        ...overrides,
+      }
     : {
-      ...createManagedAccountRow({ fakeid }),
-      ...overrides,
-    };
+        ...createManagedAccountRow({ fakeid }),
+        ...overrides,
+      };
 
   if (rowNode) {
     rowNode.updateData(nextRow);
@@ -179,20 +238,27 @@ async function updateRow (fakeid: string, overrides: Partial<ManagedAccountRow> 
   }
 }
 
-async function _load (account: ManagedAccountRow, begin: number, loadMore: boolean, promise: PromiseInstance) {
-  if (isCanceled.value) {
-    isCanceled.value = false; // 这里需要将状态复位
-    promise.reject(new Error('已取消同步'));
+async function _load(account: ManagedAccountRow, begin: number, loadMore: boolean, promise: PromiseInstance) {
+  const canceledError = consumeCanceledSync();
+  if (canceledError) {
+    promise.reject(canceledError);
     return;
   }
 
   syncingRowId.value = account.fakeid;
   isSyncing.value = true;
 
+  try {
+    await waitForAccountSyncInterval();
+  } catch (e) {
+    promise.reject(e);
+    return;
+  }
+
   const [articles, completed, totalCount] = await getArticleList(account, begin);
-  if (isCanceled.value) {
-    isCanceled.value = false;
-    promise.reject(new Error('已取消同步'));
+  const canceledAfterRequestError = consumeCanceledSync();
+  if (canceledAfterRequestError) {
+    promise.reject(canceledAfterRequestError);
     return;
   }
   if (completed) {
@@ -225,18 +291,7 @@ async function _load (account: ManagedAccountRow, begin: number, loadMore: boole
   });
 
   if (loadMore) {
-    syncTimer.value = window.setTimeout(
-      () => {
-        if (isCanceled.value) {
-          console.warn('已取消同步');
-          isCanceled.value = false;
-          promise.reject(new Error('已取消同步'));
-          return;
-        }
-        _load(account, begin, true, promise);
-      },
-      ((preferences.value as unknown as Preferences).accountSyncSeconds || 5) * 1000
-    );
+    _load(account, begin, true, promise).catch(e => rejectLoadAccountArticle(e, promise));
   } else {
     syncingRowId.value = null;
     isSyncing.value = false;
@@ -245,24 +300,16 @@ async function _load (account: ManagedAccountRow, begin: number, loadMore: boole
 }
 
 // 同步指定公众号
-async function loadAccountArticle (account: ManagedAccountRow, loadMore = true) {
+async function loadAccountArticle(account: ManagedAccountRow, loadMore = true) {
   return new Promise((resolve, reject) => {
     const promise: PromiseInstance = { resolve, reject };
 
-    _load(account, 0, loadMore, promise).catch(e => {
-      syncingRowId.value = null;
-      isSyncing.value = false;
-
-      if (e.message === 'session expired') {
-        modal.open(LoginModal);
-      }
-      reject(e);
-    });
+    _load(account, 0, loadMore, promise).catch(e => rejectLoadAccountArticle(e, promise));
   });
 }
 
 // 同步所有公众号
-async function loadSelectedAccountArticle () {
+async function loadSelectedAccountArticle() {
   if (!checkLogin()) return;
 
   isCanceled.value = false;
@@ -280,7 +327,7 @@ async function loadSelectedAccountArticle () {
 
 let globalRowData: ManagedAccountRow[] = [];
 
-function resolveAvatarSrc (url?: string) {
+function resolveAvatarSrc(url?: string) {
   if (!url) return '';
   return /^https?:\/\//i.test(url) ? url : IMAGE_PROXY + url;
 }
@@ -418,10 +465,7 @@ const columnDefs = ref<ColDef[]>([
       },
       onStop: (params: ICellRendererParams) => {
         isCanceled.value = true;
-        if (syncTimer.value) {
-          window.clearTimeout(syncTimer.value);
-          syncTimer.value = null;
-        }
+        cancelPendingSyncWait();
 
         syncingRowId.value = null;
         isSyncing.value = false;
@@ -445,24 +489,24 @@ const gridOptions: GridOptions = defu(
 );
 
 const gridApi = shallowRef<GridApi | null>(null);
-function onGridReady (params: GridReadyEvent) {
+function onGridReady(params: GridReadyEvent) {
   gridApi.value = params.api;
 
   restoreColumnState();
   refresh();
 }
 
-function onColumnStateChange () {
+function onColumnStateChange() {
   if (gridApi.value) {
     saveColumnState();
   }
 }
-function saveColumnState () {
+function saveColumnState() {
   const state = gridApi.value?.getColumnState();
   localStorage.setItem('agGridColumnState-account', JSON.stringify(state));
 }
 
-function restoreColumnState () {
+function restoreColumnState() {
   const stateStr = localStorage.getItem('agGridColumnState-account');
   if (stateStr) {
     const state = JSON.parse(stateStr);
@@ -473,7 +517,7 @@ function restoreColumnState () {
   }
 }
 
-async function refresh () {
+async function refresh() {
   const response = await fetchServerArticleAccounts();
   globalRowData = response.accounts.map(mapServerAccountSummaryToRow);
   gridApi.value?.setGridOption('rowData', globalRowData);
@@ -481,10 +525,10 @@ async function refresh () {
 
 // 当前是否有选中的行
 const hasSelectedRows = ref(false);
-function onSelectionChanged (evt: SelectionChangedEvent) {
+function onSelectionChanged(evt: SelectionChangedEvent) {
   hasSelectedRows.value = (evt.selectedNodes?.map(node => node.data) || []).length > 0;
 }
-function getSelectedRows () {
+function getSelectedRows() {
   const rows: ManagedAccountRow[] = [];
   gridApi.value?.forEachNodeAfterFilterAndSort(node => {
     if (node.isSelected()) {
@@ -495,13 +539,13 @@ function getSelectedRows () {
 }
 
 // 删除所选的公众号数据
-function deleteSelectedAccounts () {
+function deleteSelectedAccounts() {
   const rows = getSelectedRows();
   const ids = rows.map(info => info.fakeid);
   modal.open(ConfirmModal, {
     title: '确定要删除所选公众号的数据吗？',
     description: '删除之后，该公众号在 SQLite 中的文章、HTML 正文缓存和 AI 分析结果都将被清空。',
-    async onConfirm () {
+    async onConfirm() {
       try {
         isDeleting.value = true;
         for (const fakeid of ids) {
@@ -520,10 +564,10 @@ function deleteSelectedAccounts () {
 // 导入公众号
 const fileRef = ref<HTMLInputElement | null>(null);
 const importBtnLoading = ref(false);
-function importAccount () {
+function importAccount() {
   fileRef.value!.click();
 }
-async function handleFileChange (evt: Event) {
+async function handleFileChange(evt: Event) {
   const files = (evt.target as HTMLInputElement).files;
   if (files && files.length > 0) {
     const file = files[0];
@@ -562,7 +606,7 @@ async function handleFileChange (evt: Event) {
 
 // 导出公众号
 const exportBtnLoading = ref(false);
-function exportAccount () {
+function exportAccount() {
   exportBtnLoading.value = true;
   try {
     const rows = getSelectedRows();

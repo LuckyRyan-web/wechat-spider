@@ -15,8 +15,14 @@ export interface Preferences {
   // 下载配置
   downloadConfig: DownloadConfig;
 
-  // 公众号同步频率(单位:秒)
+  // 前台公众号同步请求间隔(单位:秒)
   accountSyncSeconds: number;
+
+  // 后台监控/任务文章目录同步间隔(单位:秒)
+  watchArticleListIntervalSeconds: number;
+
+  // 后台监控/任务 HTML 正文抓取间隔(单位:秒)
+  watchHtmlFetchIntervalSeconds: number;
 
   syncDateRange: '1d' | '3d' | '7d' | '1m' | '3m' | '6m' | '1y' | 'all' | 'point';
   syncDatePoint: number;

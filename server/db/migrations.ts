@@ -104,4 +104,15 @@ export const migrations: Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_article_comment_replies_fakeid ON article_comment_replies(fakeid)`,
     ],
   },
+  {
+    version: 3,
+    description: 'Add persisted application settings',
+    sql: [
+      `CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL DEFAULT 0
+      )`,
+    ],
+  },
 ];
