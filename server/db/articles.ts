@@ -37,6 +37,7 @@ interface ArticleAccountSummarySqlRow {
   fakeid: string;
   watch_nickname: string;
   round_head_img: string;
+  raw_round_head_img: string;
   article_count: number;
   latest_create_time: number;
   latest_title: string;
@@ -84,6 +85,29 @@ function extractAccountNameFromHtml(html?: string | null): string {
     const accountName = normalizeAccountName(match?.[1]);
     if (accountName) {
       return accountName;
+    }
+  }
+
+  return '';
+}
+
+function extractAccountAvatarFromHtml(html?: string | null): string {
+  if (!html) {
+    return '';
+  }
+
+  const patterns = [
+    /round_head_img:\s*JsDecode\('([^']+)'\)/i,
+    /d\.round_head_img\s*=\s*xml\s*\?[\s\S]*?:\s*'([^']+)'/i,
+    /window\.hd_head_img\s*=\s*["']([^"']+)["']/i,
+    /<img[^>]+class=["'][^"']*(?:wx_follow_avatar_pic|jump_author_avatar)[^"']*["'][^>]+src=["']([^"']+)["']/i,
+  ];
+
+  for (const pattern of patterns) {
+    const match = html.match(pattern);
+    const avatar = match?.[1]?.trim();
+    if (avatar) {
+      return avatar;
     }
   }
 
@@ -312,6 +336,7 @@ export function getArticleAccountSummaries(): ArticleAccountSummaryRow[] {
          SELECT a.fakeid,
                 a.title AS latest_title,
                 a.link,
+                COALESCE(NULLIF(json_extract(a.raw_json, '$.round_head_img'), ''), '') AS raw_round_head_img,
                 COALESCE(
                   NULLIF(json_extract(a.raw_json, '$.accountName'), ''),
                   NULLIF(json_extract(a.raw_json, '$.author_name'), ''),
@@ -324,6 +349,7 @@ export function getArticleAccountSummaries(): ArticleAccountSummaryRow[] {
        SELECT s.fakeid,
               COALESCE(w.nickname, '') AS watch_nickname,
               COALESCE(w.round_head_img, '') AS round_head_img,
+              COALESCE(la.raw_round_head_img, '') AS raw_round_head_img,
               s.article_count,
               s.latest_create_time,
               COALESCE(la.latest_title, '') AS latest_title,
@@ -339,13 +365,15 @@ export function getArticleAccountSummaries(): ArticleAccountSummaryRow[] {
 
   return rows.map(row => {
     const htmlAccountName = extractAccountNameFromHtml(row.latest_html);
+    const htmlAccountAvatar = extractAccountAvatarFromHtml(row.latest_html);
     const rawAuthorName = normalizeAccountName(row.raw_author_name);
     const nickname = normalizeAccountName(row.watch_nickname) || htmlAccountName || rawAuthorName || row.fakeid;
+    const roundHeadImg = row.round_head_img || row.raw_round_head_img || htmlAccountAvatar;
 
     return {
       fakeid: row.fakeid,
       nickname,
-      round_head_img: row.round_head_img,
+      round_head_img: roundHeadImg,
       article_count: row.article_count,
       latest_create_time: row.latest_create_time,
       latest_title: row.latest_title,

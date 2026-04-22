@@ -304,7 +304,7 @@ onMounted(() => loadAccounts());
         <template #header>
           <div>
             <h3 class="text-base font-semibold">添加监控公众号</h3>
-            <p class="text-xs text-gray-500">从已爬取文章的公众号中选择一个加入定时监控</p>
+            <p class="text-xs text-gray-500">从已同步文章目录的公众号中选择一个加入定时监控</p>
           </div>
         </template>
 
@@ -315,7 +315,7 @@ onMounted(() => loadAccounts());
             variant="soft"
             icon="i-lucide:info"
             title="暂无可添加公众号"
-            description="请先在“已爬取文章”中保留至少一个未加入监控的公众号，或先抓取公众号文章列表。"
+            description="请先在“已同步文章目录”中保留至少一个未加入监控的公众号，或先同步公众号消息列表。"
           />
 
           <UFormGroup label="公众号" name="fakeid">

@@ -61,7 +61,7 @@ const columns = [
   { key: 'select' },
   { key: 'title', label: '标题' },
   { key: 'create_time', label: '发布时间' },
-  { key: 'has_html', label: 'HTML' },
+  { key: 'has_html', label: '正文 HTML' },
   { key: 'actions', label: '操作' },
 ];
 
@@ -251,13 +251,13 @@ function markArticleHtmlDownloaded(link: string) {
 
 async function downloadMissingHtml(targetArticles: ServerArticleRow[]) {
   if (htmlDownloading.value) {
-    toast.info('提示', '已有 HTML 下载任务正在运行');
+    toast.info('提示', '已有正文 HTML 下载任务正在运行');
     return;
   }
 
   const missingArticles = getArticlesMissingHtml(targetArticles);
   if (missingArticles.length === 0) {
-    toast.info('无需下载', '选中文章都已经有 HTML 正文缓存');
+    toast.info('无需下载', '选中文章都已经有正文 HTML 缓存');
     return;
   }
 
@@ -285,7 +285,7 @@ async function downloadMissingHtml(targetArticles: ServerArticleRow[]) {
   });
   downloader.on('download:finish', async (seconds: number, status: DownloaderStatus) => {
     toast.success(
-      'HTML 下载完成',
+      '正文 HTML 下载完成',
       `耗时 ${formatElapsedTime(seconds)}，成功:${status.completed.length}，失败:${status.failed.length}，已删除:${status.deleted.length}`
     );
   });
@@ -296,7 +296,7 @@ async function downloadMissingHtml(targetArticles: ServerArticleRow[]) {
     await loadArticles();
   } catch (err: any) {
     console.error('[CrawledArticles] download html failed:', err?.message);
-    toast.error('HTML 下载失败', err?.data?.statusMessage || err?.message || '下载 HTML 正文时出错');
+    toast.error('正文 HTML 下载失败', err?.data?.statusMessage || err?.message || '下载正文 HTML 时出错');
   } finally {
     htmlDownloading.value = false;
     htmlDownloadingLinks.value = [];
@@ -308,7 +308,7 @@ async function downloadMissingHtml(targetArticles: ServerArticleRow[]) {
 
 async function downloadSelectedMissingHtml() {
   if (selectedArticles.value.length === 0) {
-    toast.info('提示', '请先勾选要下载 HTML 的文章');
+    toast.info('提示', '请先勾选要下载正文 HTML 的文章');
     return;
   }
 
@@ -324,7 +324,7 @@ async function exportSelectedMarkdown(mode: CrawledMarkdownExportMode) {
   if (selectedContentNotDownloadedCount.value > 0) {
     toast.warning(
       '提示',
-      `有 ${selectedContentNotDownloadedCount.value} 篇文章尚未下载 HTML 正文，请先抓取内容后再导出`
+      `有 ${selectedContentNotDownloadedCount.value} 篇文章尚未下载正文 HTML，请先下载正文 HTML 后再导出`
     );
     return;
   }
@@ -385,7 +385,7 @@ async function exportSelectedHtml() {
   if (selectedContentNotDownloadedCount.value > 0) {
     toast.warning(
       '提示',
-      `有 ${selectedContentNotDownloadedCount.value} 篇文章尚未下载 HTML 正文，请先抓取内容后再导出`
+      `有 ${selectedContentNotDownloadedCount.value} 篇文章尚未下载正文 HTML，请先下载正文 HTML 后再导出`
     );
     return;
   }
@@ -430,7 +430,7 @@ async function exportSelectedPdf() {
   if (selectedContentNotDownloadedCount.value > 0) {
     toast.warning(
       '提示',
-      `有 ${selectedContentNotDownloadedCount.value} 篇文章尚未下载 HTML 正文，请先抓取内容后再导出`
+      `有 ${selectedContentNotDownloadedCount.value} 篇文章尚未下载正文 HTML，请先下载正文 HTML 后再导出`
     );
     return;
   }
@@ -504,7 +504,7 @@ onMounted(() => {
           :loading="accountsLoading"
         />
         <p class="text-sm text-gray-500">
-          共 {{ total }} 篇文章
+          共 {{ total }} 篇已同步文章
         </p>
         <p v-if="selectedArticles.length > 0" class="text-sm text-rose-500">
           已选 {{ selectedArticles.length }} 篇
@@ -569,7 +569,7 @@ onMounted(() => {
       :columns="columns"
       :rows="articles"
       :loading="loading"
-      :empty-state="{ icon: 'i-lucide:file-text', label: '暂无文章' }"
+      :empty-state="{ icon: 'i-lucide:file-text', label: '暂无已同步文章目录' }"
     >
       <template #title-data="{ row }">
         <div class="max-w-md">
@@ -585,7 +585,7 @@ onMounted(() => {
       <template #has_html-data="{ row }">
         <div class="flex items-center gap-2">
           <UBadge :color="row.has_html ? 'green' : 'gray'" variant="subtle" size="xs">
-            {{ row.has_html ? '已下载' : '未下载' }}
+            {{ row.has_html ? '已缓存' : '未缓存' }}
           </UBadge>
           <UButton
             v-if="!row.has_html"
@@ -596,7 +596,7 @@ onMounted(() => {
             :disabled="htmlDownloading && !isArticleHtmlDownloading(row.link)"
             @click="downloadMissingHtml([row])"
           >
-            下载
+            下载正文 HTML
           </UButton>
         </div>
       </template>

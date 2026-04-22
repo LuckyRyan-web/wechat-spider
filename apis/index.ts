@@ -58,7 +58,13 @@ export async function getArticleList(
 
     if (articles.length > 0) {
       try {
-        await saveServerArticles(buildServerArticleRows(account.fakeid, articles));
+        await saveServerArticles(
+          buildServerArticleRows(account.fakeid, articles, article => ({
+            ...article,
+            accountName: account.nickname || '',
+            round_head_img: account.round_head_img || '',
+          }))
+        );
       } catch (e) {
         console.error('写入服务端文章缓存失败:', e);
       }

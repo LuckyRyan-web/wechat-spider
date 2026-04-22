@@ -7,7 +7,7 @@ useHead({
 
 const tabs = [
   { key: 'watch', label: '监控公众号', icon: 'i-lucide:eye' },
-  { key: 'articles', label: '已爬取文章', icon: 'i-lucide:file-text' },
+  { key: 'articles', label: '已同步文章目录', icon: 'i-lucide:file-text' },
   { key: 'tasks', label: '任务历史', icon: 'i-lucide:list-checks' },
   { key: 'analysis', label: 'AI 分析', icon: 'i-lucide:brain' },
 ];

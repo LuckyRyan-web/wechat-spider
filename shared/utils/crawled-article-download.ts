@@ -8,8 +8,8 @@ export function getArticlesMissingHtml<T extends HtmlStatusArticle>(articles: T[
 
 export function buildHtmlDownloadLabel(isDownloading: boolean, completed: number, total: number): string {
   if (!isDownloading || total <= 0) {
-    return '下载 HTML';
+    return '下载正文 HTML';
   }
 
-  return `下载 HTML ${completed}/${total}`;
+  return `下载正文 HTML ${completed}/${total}`;
 }

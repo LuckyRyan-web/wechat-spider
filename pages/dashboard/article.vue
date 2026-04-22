@@ -566,7 +566,7 @@ async function downloadMissingHtml(targetArticles: Article[]) {
     await loadAccounts();
   } catch (error: any) {
     console.error('下载文章 HTML 失败:', error);
-    toast.error('HTML 下载失败', error?.message || '下载 HTML 正文时出错');
+    toast.error('正文 HTML 下载失败', error?.message || '下载正文 HTML 时出错');
   } finally {
     htmlDownloader.removeAllListeners();
     htmlDownloader = null;
@@ -791,7 +791,7 @@ function copyWechatLink() {
                 </div>
               </template>
               <template #option-empty="{ query }"> 未找到匹配「{{ query }}」的公众号 </template>
-              <template #empty> 暂无已爬取文章，请先抓取或添加单篇文章 </template>
+              <template #empty> 暂无已同步文章目录，请先同步公众号消息或添加单篇文章 </template>
             </USelectMenu>
           </div>
         </div>
