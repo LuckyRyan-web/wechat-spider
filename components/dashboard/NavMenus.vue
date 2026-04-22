@@ -21,10 +21,6 @@ const items = ref<NavItem[]>([
 
 <template>
   <nav class="flex h-full flex-col">
-    <div class="px-3 pb-3">
-      <p class="text-xs font-semibold uppercase tracking-[0.28em] text-slate-500">Navigation</p>
-    </div>
-
     <ul class="flex flex-col gap-1.5">
       <li v-for="item in items" :key="item.name">
         <NuxtLink :to="item.href" class="nav-link">
