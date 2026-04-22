@@ -1,22 +1,8 @@
 <script setup lang="ts">
-import type {
-  ColDef,
-  FilterChangedEvent,
-  GetRowIdParams,
-  GridApi,
-  GridOptions,
-  GridReadyEvent,
-  ICellRendererParams,
-  SelectionChangedEvent,
-  ValueFormatterParams,
-  ValueGetterParams,
-} from 'ag-grid-community';
-import { AgGridVue } from 'ag-grid-vue3';
-import { defu } from 'defu';
 import type { PreviewArticle } from '#components';
 import { type ArticleDownloadRow, mapServerArticleRowToDownloadRow } from '#shared/utils/article-download-rows';
 import { buildHtmlDownloadLabel, getArticlesMissingHtml } from '#shared/utils/crawled-article-download';
-import { durationToSeconds, formatItemShowType, formatTimeStamp } from '#shared/utils/helpers';
+import { formatTimeStamp } from '#shared/utils/helpers';
 import { validateHTMLContent } from '#shared/utils/html';
 import { buildServerArticleRow } from '#shared/utils/server-articles';
 import {
@@ -26,20 +12,20 @@ import {
   type ServerArticleAccountRow,
   saveServerArticles,
 } from '~/apis/server';
-import GridAlbum from '~/components/grid/Album.vue';
-import GridArticleActions from '~/components/grid/ArticleActions.vue';
-import GridCoverTooltip from '~/components/grid/CoverTooltip.vue';
-import GridStatusBar from '~/components/grid/StatusBar.vue';
 import toastFactory from '~/composables/toast';
 import { isDev, websiteName } from '~/config';
-import { sharedGridOptions } from '~/config/shared-grid-options';
 import type { Preferences } from '~/types/preferences';
 import { CrawledHtmlDownloader } from '~/utils/download/CrawledHtmlDownloader';
 import { CrawledHtmlExporter } from '~/utils/download/CrawledHtmlExporter';
 import { CrawledMarkdownExporter } from '~/utils/download/CrawledMarkdownExporter';
 import { CrawledPdfExporter } from '~/utils/download/CrawledPdfExporter';
 import type { DownloaderStatus, DownloadMetadata } from '~/utils/download/types';
-import { createBooleanColumnFilterParams, createDateColumnFilterParams } from '~/utils/grid';
+import {
+  type ColumnVisibilityState,
+  createColumnVisibilityState,
+  type DisplayColumn,
+  getVisibleTableColumns,
+} from '~/utils/table-columns';
 
 useHead({
   title: `文章下载 | ${websiteName}`,
@@ -48,282 +34,36 @@ useHead({
 // 当前页面的数据模型。数据来源是服务端 SQLite。
 type Article = ArticleDownloadRow;
 
-let globalRowData: Article[] = [];
+const globalRowData = ref<Article[]>([]);
 const toast = toastFactory();
 
-const columnDefs = ref<ColDef[]>([
-  {
-    headerName: 'ID',
-    field: 'aid',
-    cellDataType: 'text',
-    filter: 'agTextColumnFilter',
-    minWidth: 150,
-    initialHide: true,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '链接',
-    field: 'link',
-    cellDataType: 'text',
-    filter: 'agTextColumnFilter',
-    minWidth: 150,
-    initialHide: true,
-    cellClass: 'font-mono',
-  },
-  {
-    headerName: '标题',
-    field: 'title',
-    cellDataType: 'text',
-    filter: 'agTextColumnFilter',
-    tooltipField: 'title',
-    minWidth: 200,
-  },
-  {
-    headerName: '封面',
-    field: 'cover',
-    sortable: false,
-    filter: false,
-    cellRenderer: (params: ICellRendererParams) => {
-      return `<img alt="" src="${params.value}" style="height: 40px; width: 40px; object-fit: cover;" />`;
-    },
-    tooltipField: 'cover',
-    tooltipComponent: GridCoverTooltip,
-    minWidth: 80,
-    hide: true,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '摘要',
-    field: 'digest',
-    cellDataType: 'text',
-    filter: 'agTextColumnFilter',
-    tooltipField: 'digest',
-    minWidth: 200,
-    initialHide: true,
-  },
-  {
-    headerName: '创建时间',
-    field: 'create_time',
-    valueFormatter: p => formatTimeStamp(p.value),
-    filter: 'agDateColumnFilter',
-    filterParams: createDateColumnFilterParams(),
-    filterValueGetter: (params: ValueGetterParams) => {
-      return new Date(params.getValue('create_time') * 1000);
-    },
-    minWidth: 180,
-    initialHide: true,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '发布时间',
-    field: 'update_time',
-    valueFormatter: p => formatTimeStamp(p.value),
-    filter: 'agDateColumnFilter',
-    filterParams: createDateColumnFilterParams(),
-    filterValueGetter: (params: ValueGetterParams) => {
-      return new Date(params.getValue('update_time') * 1000);
-    },
-    minWidth: 180,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '是否已删除',
-    field: 'is_deleted',
-    cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已删除', '未删除'),
-    minWidth: 150,
-    initialHide: true,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '文章状态',
-    field: '_status',
-    valueFormatter: p => p.value,
-    filter: 'agSetColumnFilter',
-    filterParams: {
-      valueFormatter: (p: ValueFormatterParams) => p.value,
-    },
-    minWidth: 150,
-    initialHide: true,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '内容已下载',
-    field: 'contentDownload',
-    cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已下载', '未下载'),
-    minWidth: 150,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    field: 'commentDownload',
-    headerName: '留言已下载',
-    cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已下载', '未下载'),
-    minWidth: 150,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '阅读',
-    field: 'readNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '点赞',
-    field: 'oldLikeNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '分享',
-    field: 'shareNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '喜欢',
-    field: 'likeNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '留言',
-    field: 'commentNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    field: 'author_name',
-    headerName: '作者',
-    cellDataType: 'text',
-    filter: 'agSetColumnFilter',
-    minWidth: 150,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '是否原创',
-    valueGetter: p => p.data && p.data.copyright_stat === 1 && p.data.copyright_type === 1,
-    cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('原创', '非原创'),
-    minWidth: 150,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '文章类型',
-    field: 'item_show_type',
-    valueFormatter: p => formatItemShowType(p.value),
-    filter: 'agSetColumnFilter',
-    filterParams: {
-      valueFormatter: (p: ValueFormatterParams) => formatItemShowType(p.value),
-    },
-    minWidth: 150,
-    initialHide: true,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '媒体时长',
-    field: 'media_duration',
-    valueGetter: params => durationToSeconds(params.data.media_duration), // 用于排序和过滤
-    valueFormatter: params => params.data.media_duration,
-    filter: 'agNumberColumnFilter',
-    comparator: (a, b) => a - b,
-    minWidth: 150,
-    initialHide: true,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '所属合集',
-    field: 'appmsg_album_infos',
-    cellRenderer: GridAlbum,
-    sortable: false,
-    filter: false,
-    valueFormatter: p => p.value.map((album: any) => album.title).join(','),
-    minWidth: 150,
-    initialHide: true,
-  },
-  {
-    headerName: '操作',
-    field: 'link',
-    sortable: false,
-    filter: false,
-    cellRenderer: GridArticleActions,
-    cellRendererParams: {
-      onPreview: (params: ICellRendererParams) => {
-        preview(params.data);
-      },
-      onGotoLink: (params: ICellRendererParams) => {
-        window.open(params.value, '_blank');
-      },
-    },
-    maxWidth: 100,
-    pinned: 'right',
-    cellClass: 'flex justify-center items-center',
-  },
-]);
+const tableColumns: DisplayColumn[] = [
+  { key: 'select', label: '选择', required: true },
+  { key: 'title', label: '标题' },
+  { key: 'cover', label: '封面', visible: false },
+  { key: 'digest', label: '摘要', visible: false },
+  { key: 'update_time', label: '发布时间' },
+  { key: 'author_name', label: '作者' },
+  { key: 'readNum', label: '阅读' },
+  { key: 'oldLikeNum', label: '点赞' },
+  { key: 'shareNum', label: '分享', visible: false },
+  { key: 'likeNum', label: '喜欢', visible: false },
+  { key: 'commentNum', label: '留言', visible: false },
+  { key: 'contentDownload', label: '正文缓存' },
+  { key: 'commentDownload', label: '留言缓存', visible: false },
+  { key: 'is_deleted', label: '删除状态', visible: false },
+  { key: '_status', label: '文章状态', visible: false },
+  { key: 'appmsg_album_infos', label: '所属合集', visible: false },
+  { key: 'link', label: '链接', visible: false },
+  { key: 'aid', label: 'ID', visible: false },
+  { key: 'action', label: '操作', required: true },
+];
 
-// 注意，`defu`函数最左边的参数优先级最高
-const gridOptions: GridOptions = defu(
-  {
-    getRowId: (params: GetRowIdParams) => `${params.data.fakeid}:${params.data.aid}`,
-    statusBar: {
-      statusPanels: [
-        {
-          statusPanel: GridStatusBar,
-          align: 'left',
-        },
-      ],
-    },
-  },
-  sharedGridOptions
+const columnVisibility = useLocalStorage<ColumnVisibilityState>(
+  'tableColumnVisibility-article',
+  createColumnVisibilityState(tableColumns)
 );
-
-const gridApi = shallowRef<GridApi | null>(null);
-function onGridReady(params: GridReadyEvent) {
-  gridApi.value = params.api;
-
-  restoreColumnState();
-  gridApi.value.setGridOption('rowData', globalRowData);
-}
-
-function onColumnStateChange() {
-  if (gridApi.value) {
-    saveColumnState();
-  }
-}
-function saveColumnState() {
-  const state = gridApi.value?.getColumnState();
-  localStorage.setItem('agGridColumnState', JSON.stringify(state));
-}
-
-function restoreColumnState() {
-  const stateStr = localStorage.getItem('agGridColumnState');
-  if (stateStr) {
-    const state = JSON.parse(stateStr);
-    gridApi.value?.applyColumnState({
-      state,
-      applyOrder: true,
-    });
-  }
-}
-
-function onFilterChanged(event: FilterChangedEvent) {
-  event.api.deselectAll();
-}
+const visibleColumns = computed(() => getVisibleTableColumns(tableColumns, columnVisibility.value));
 
 const preferences = usePreferences();
 const hideDeleted = computed(() => (preferences.value as unknown as Preferences).hideDeleted);
@@ -345,8 +85,8 @@ watch(selectedAccount, newVal => {
   if (newVal) {
     switchTableData(newVal.fakeid).catch(() => {});
   } else {
-    globalRowData = [];
-    gridApi.value?.setGridOption('rowData', globalRowData);
+    globalRowData.value = [];
+    selectedArticles.value = [];
   }
 });
 
@@ -361,8 +101,8 @@ async function loadAccounts() {
     }
 
     if (!selectedAccount.value) {
-      globalRowData = [];
-      gridApi.value?.setGridOption('rowData', globalRowData);
+      globalRowData.value = [];
+      selectedArticles.value = [];
     }
   } finally {
     accountsLoading.value = false;
@@ -393,17 +133,18 @@ async function switchTableData(fakeid: string) {
   try {
     const rows = await fetchAllServerArticles(fakeid);
     const articles = rows.map(row => mapServerArticleRowToDownloadRow(row));
-    globalRowData = articles.filter(article => (hideDeleted.value ? !article.is_deleted : true));
-    gridApi.value?.setGridOption('rowData', globalRowData);
+    globalRowData.value = articles.filter(article => (hideDeleted.value ? !article.is_deleted : true));
+    reconcileSelectedArticles();
   } finally {
     loading.value = false;
   }
 }
 
 function updateRow(article: Article) {
-  const rowNode = gridApi.value?.getRowNode(`${article.fakeid}:${article.aid}`);
-  if (rowNode) {
-    rowNode.updateData(article);
+  const current = globalRowData.value.find(item => item.link === article.link);
+  if (current) {
+    Object.assign(current, article);
+    reconcileSelectedArticles();
   }
 }
 
@@ -421,9 +162,10 @@ onMounted(() => {
   });
 });
 
-const selectedArticles = shallowRef<Article[]>([]);
-function onSelectionChanged(event: SelectionChangedEvent) {
-  selectedArticles.value = (event.selectedNodes || []).map(node => node.data);
+const selectedArticles = ref<Article[]>([]);
+function reconcileSelectedArticles() {
+  const selectedLinks = new Set(selectedArticles.value.map(article => article.link));
+  selectedArticles.value = globalRowData.value.filter(article => selectedLinks.has(article.link));
 }
 const selectedArticleUrls = computed(() => {
   return selectedArticles.value.map(article => article.link);
@@ -431,6 +173,11 @@ const selectedArticleUrls = computed(() => {
 const contentNotDownloadedCount = computed(() => {
   return selectedArticles.value.filter(article => !article.contentDownload).length;
 });
+const selectedAccountLabel = computed(() => selectedAccount.value?.nickname || '未选择公众号');
+const currentPageCachedCount = computed(() => globalRowData.value.filter(article => article.contentDownload).length);
+const currentPageMetadataCount = computed(
+  () => globalRowData.value.filter(article => typeof article.readNum === 'number').length
+);
 
 const htmlDownloading = ref(false);
 const htmlDownloadCompleted = ref(0);
@@ -449,7 +196,7 @@ const {
   stop: stopLegacyDownload,
 } = useDownloader({
   onContent(url: string) {
-    const article = globalRowData.find(article => article.link === url);
+    const article = globalRowData.value.find(article => article.link === url);
     if (article) {
       article.contentDownload = true;
       article._status = '正常';
@@ -461,7 +208,7 @@ const {
     }
   },
   onStatusChange(url: string, status: string) {
-    const article = globalRowData.find(article => article.link === url);
+    const article = globalRowData.value.find(article => article.link === url);
     if (article) {
       article._status = status;
       updateRow(article);
@@ -469,7 +216,7 @@ const {
     }
   },
   onDelete(url: string) {
-    const article = globalRowData.find(article => article.link === url);
+    const article = globalRowData.value.find(article => article.link === url);
     if (article) {
       article.is_deleted = true;
       article._status = '已删除';
@@ -478,7 +225,7 @@ const {
     }
   },
   onMetadata(url: string, metadata: DownloadMetadata) {
-    const article = globalRowData.find(article => article.link === url);
+    const article = globalRowData.value.find(article => article.link === url);
     if (article) {
       article.readNum = metadata.readNum;
       article.oldLikeNum = metadata.oldLikeNum;
@@ -500,7 +247,7 @@ const {
     }
   },
   onComment(url: string) {
-    const article = globalRowData.find(article => article.link === url);
+    const article = globalRowData.value.find(article => article.link === url);
     if (article) {
       article.commentDownload = true;
       updateRow(article);
@@ -534,7 +281,7 @@ async function downloadMissingHtml(targetArticles: Article[]) {
     htmlDownloadCompleted.value = status.completed.length;
     htmlDownloadTotal.value = missingArticles.length;
 
-    const article = globalRowData.find(item => item.link === url);
+    const article = globalRowData.value.find(item => item.link === url);
     if (!article) return;
 
     if (success) {
@@ -546,7 +293,7 @@ async function downloadMissingHtml(targetArticles: Article[]) {
     }
   });
   htmlDownloader.on('download:deleted', (url: string) => {
-    const article = globalRowData.find(item => item.link === url);
+    const article = globalRowData.value.find(item => item.link === url);
     if (!article) return;
     article.is_deleted = true;
     article._status = '已删除';
@@ -554,7 +301,7 @@ async function downloadMissingHtml(targetArticles: Article[]) {
     void persistArticleState(article);
   });
   htmlDownloader.on('download:exception', (url: string, status: string) => {
-    const article = globalRowData.find(item => item.link === url);
+    const article = globalRowData.value.find(item => item.link === url);
     if (!article) return;
     article._status = status;
     updateRow(article);
@@ -760,11 +507,61 @@ function copyWechatLink() {
       <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">文章下载</h1>
     </Teleport>
 
-    <div class="flex flex-col h-full divide-y divide-gray-200">
-      <!-- 顶部筛选与操作区 -->
-      <header class="flex flex-col items-start lg:flex-row lg:items-center lg:justify-between gap-2 px-3 py-2">
-        <div class="flex flex-col xl:flex-row gap-2">
-          <div class="flex space-x-3">
+    <div class="flex h-full flex-col gap-4 overflow-auto p-4">
+      <section
+        class="rounded-[28px] border border-slate-200/80 bg-white/90 p-5 shadow-[0_18px_45px_rgba(15,23,42,0.05)]"
+      >
+        <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-sky-700">Article Workspace</p>
+            <h2 class="mt-2 text-2xl font-semibold tracking-[-0.04em] text-slate-950">公众号文章抓取与导出</h2>
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+              选择公众号后查看本地目录文章，补齐正文 HTML、抓取元数据，并导出为多种格式。
+            </p>
+          </div>
+
+          <div class="flex flex-wrap gap-2 xl:justify-end">
+            <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
+              当前公众号: {{ selectedAccountLabel }}
+            </span>
+            <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
+              已选: {{ selectedArticles.length }} 篇
+            </span>
+            <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700">
+              当前页: {{ globalRowData.length }} 篇
+            </span>
+          </div>
+        </div>
+
+        <div class="mt-5 grid gap-3 md:grid-cols-3">
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">HTML Cached</p>
+            <p class="mt-3 text-3xl font-semibold tracking-[-0.05em] text-slate-950">{{ currentPageCachedCount }}</p>
+            <p class="mt-2 text-sm text-slate-500">当前页已缓存正文 HTML 的文章数量</p>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">Metadata Ready</p>
+            <p class="mt-3 text-3xl font-semibold tracking-[-0.05em] text-slate-950">{{ currentPageMetadataCount }}</p>
+            <p class="mt-2 text-sm text-slate-500">当前页已抓取阅读数据的文章数量</p>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">Missing Content</p>
+            <p class="mt-3 text-3xl font-semibold tracking-[-0.05em] text-slate-950">{{ contentNotDownloadedCount }}</p>
+            <p class="mt-2 text-sm text-slate-500">当前选中但尚未抓取正文内容的文章数量</p>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="rounded-[28px] border border-slate-200/80 bg-white/95 shadow-[0_18px_45px_rgba(15,23,42,0.05)]"
+      >
+        <div class="border-b border-slate-200/80 px-5 py-4">
+          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">Filters & Actions</p>
+          <h3 class="mt-2 text-lg font-semibold text-slate-950">账号切换与批量操作</h3>
+        </div>
+
+        <div class="space-y-4 px-5 py-4">
+          <div class="flex flex-wrap items-center justify-between gap-4">
             <USelectMenu
               v-model="selectedAccount"
               size="md"
@@ -793,89 +590,216 @@ function copyWechatLink() {
               <template #option-empty="{ query }"> 未找到匹配「{{ query }}」的公众号 </template>
               <template #empty> 暂无已同步文章目录，请先同步公众号消息或添加单篇文章 </template>
             </USelectMenu>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <UButton v-if="htmlDownloading || legacyDownloadBtnLoading" color="black" @click="stopAnyDownload">停止</UButton>
+              <ButtonGroup
+                :items="[
+                  { label: '文章内容', event: 'download-article-html' },
+                  { label: '阅读量 (需要Credential)', event: 'download-article-metadata' },
+                  { label: '留言内容 (需要Credential)', event: 'download-article-comment' },
+                ]"
+                @download-article-html="downloadMissingHtml(selectedArticles)"
+                @download-article-metadata="downloadSelectedMetadata"
+                @download-article-comment="downloadSelectedComment"
+              >
+                <UButton
+                  :loading="htmlDownloading || legacyDownloadBtnLoading"
+                  :disabled="!selectedAccount"
+                  color="white"
+                  class="font-mono"
+                  :label="
+                    htmlDownloading
+                      ? htmlDownloadLabel
+                      : legacyDownloadBtnLoading
+                        ? `抓取中 ${legacyDownloadCompletedCount}/${legacyDownloadTotalCount}`
+                        : '抓取'
+                  "
+                  trailing-icon="i-heroicons-chevron-down-20-solid"
+                />
+              </ButtonGroup>
+
+              <ButtonGroup
+                :items="[
+                  { label: 'Excel', event: 'export-article-excel' },
+                  { label: 'JSON', event: 'export-article-json' },
+                  { label: 'HTML', event: 'export-article-html' },
+                  { label: 'Txt', event: 'export-article-text' },
+                  { label: 'Markdown', event: 'export-article-markdown' },
+                  { label: 'Word (内测中)', event: 'export-article-word' },
+                  { label: 'PDF', event: 'export-article-pdf' },
+                ]"
+                @export-article-excel="exportSelectedLegacy('excel')"
+                @export-article-json="exportSelectedLegacy('json')"
+                @export-article-html="exportSelectedHtml"
+                @export-article-text="exportSelectedLegacy('text')"
+                @export-article-markdown="exportSelectedMarkdown"
+                @export-article-word="exportSelectedLegacy('word')"
+                @export-article-pdf="exportSelectedPdf"
+              >
+                <UButton
+                  :loading="exportBtnLoading"
+                  :disabled="!selectedAccount"
+                  color="white"
+                  class="font-mono"
+                  :label="exportBtnLoading ? `${exportPhase} ${exportCompletedCount}/${exportTotalCount}` : '导出'"
+                  trailing-icon="i-heroicons-chevron-down-20-solid"
+                />
+              </ButtonGroup>
+
+              <UButton
+                :disabled="!selectedAccount"
+                :icon="copied ? 'i-lucide:check' : 'i-heroicons-link-16-solid'"
+                label="复制公众号链接"
+                :color="copied ? 'green' : 'blue'"
+                @click="copyWechatLink"
+              />
+              <UButton v-if="isDev" @click="debug">调试</UButton>
+            </div>
           </div>
         </div>
-        <div class="flex items-center space-x-2">
-          <UButton v-if="htmlDownloading || legacyDownloadBtnLoading" color="black" @click="stopAnyDownload">停止</UButton>
-          <ButtonGroup
-            :items="[
-              { label: '文章内容', event: 'download-article-html' },
-              { label: '阅读量 (需要Credential)', event: 'download-article-metadata' },
-              { label: '留言内容 (需要Credential)', event: 'download-article-comment' },
-            ]"
-            @download-article-html="downloadMissingHtml(selectedArticles)"
-            @download-article-metadata="downloadSelectedMetadata"
-            @download-article-comment="downloadSelectedComment"
-          >
-            <UButton
-              :loading="htmlDownloading || legacyDownloadBtnLoading"
-              :disabled="!selectedAccount"
-              color="white"
-              class="font-mono"
-              :label="
-                htmlDownloading
-                  ? htmlDownloadLabel
-                  : legacyDownloadBtnLoading
-                    ? `抓取中 ${legacyDownloadCompletedCount}/${legacyDownloadTotalCount}`
-                    : '抓取'
-              "
-              trailing-icon="i-heroicons-chevron-down-20-solid"
-            />
-          </ButtonGroup>
+      </section>
 
-          <ButtonGroup
-            :items="[
-              { label: 'Excel', event: 'export-article-excel' },
-              { label: 'JSON', event: 'export-article-json' },
-              { label: 'HTML', event: 'export-article-html' },
-              { label: 'Txt', event: 'export-article-text' },
-              { label: 'Markdown', event: 'export-article-markdown' },
-              { label: 'Word (内测中)', event: 'export-article-word' },
-              { label: 'PDF', event: 'export-article-pdf' },
-            ]"
-            @export-article-excel="exportSelectedLegacy('excel')"
-            @export-article-json="exportSelectedLegacy('json')"
-            @export-article-html="exportSelectedHtml"
-            @export-article-text="exportSelectedLegacy('text')"
-            @export-article-markdown="exportSelectedMarkdown"
-            @export-article-word="exportSelectedLegacy('word')"
-            @export-article-pdf="exportSelectedPdf"
-          >
-            <UButton
-              :loading="exportBtnLoading"
-              :disabled="!selectedAccount"
-              color="white"
-              class="font-mono"
-              :label="exportBtnLoading ? `${exportPhase} ${exportCompletedCount}/${exportTotalCount}` : '导出'"
-              trailing-icon="i-heroicons-chevron-down-20-solid"
-            />
-          </ButtonGroup>
-
-          <UButton
-            :disabled="!selectedAccount"
-            :icon="copied ? 'i-lucide:check' : 'i-heroicons-link-16-solid'"
-            label="复制公众号链接"
-            :color="copied ? 'green' : 'blue'"
-            @click="copyWechatLink"
-          />
-          <UButton v-if="isDev" @click="debug">调试</UButton>
+      <section
+        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-slate-200/80 bg-white/95 shadow-[0_18px_45px_rgba(15,23,42,0.05)]"
+      >
+        <div class="flex items-center justify-between gap-4 border-b border-slate-200/80 px-5 py-4">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">Article Inventory</p>
+            <h3 class="mt-2 text-lg font-semibold text-slate-950">文章目录</h3>
+          </div>
+          <div class="flex items-center gap-3">
+            <p class="text-sm text-slate-500">已选 {{ selectedArticles.length }} 篇文章</p>
+            <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
+          </div>
         </div>
-      </header>
 
-      <ag-grid-vue
-        style="width: 100%; height: 100%"
-        :loading="loading"
-        :rowData="globalRowData"
-        :columnDefs="columnDefs"
-        :gridOptions="gridOptions"
-        @grid-ready="onGridReady"
-        @filter-changed="onFilterChanged"
-        @column-moved="onColumnStateChange"
-        @column-visible="onColumnStateChange"
-        @column-pinned="onColumnStateChange"
-        @column-resized="onColumnStateChange"
-        @selection-changed="onSelectionChanged"
-      ></ag-grid-vue>
+        <div class="min-h-0 flex-1 overflow-auto p-4">
+          <UTable
+            v-model="selectedArticles"
+            by="link"
+            :loading="loading"
+            :columns="visibleColumns"
+            :rows="globalRowData"
+            :empty-state="{ icon: 'i-lucide:file-text', label: '暂无文章数据' }"
+          >
+          <template #title-data="{ row }">
+            <div class="min-w-[240px] max-w-[420px]">
+              <p class="font-medium text-slate-900 line-clamp-1" :title="row.title">{{ row.title }}</p>
+              <p v-if="row.digest" class="mt-1 text-xs text-slate-500 line-clamp-2">{{ row.digest }}</p>
+            </div>
+          </template>
+
+          <template #cover-data="{ row }">
+            <img
+              v-if="row.cover"
+              :src="row.cover"
+              class="size-10 rounded-lg border border-slate-200 object-cover"
+              alt=""
+            />
+            <span v-else class="text-xs text-slate-400">-</span>
+          </template>
+
+          <template #digest-data="{ row }">
+            <p class="max-w-[320px] text-sm text-slate-600 line-clamp-2">{{ row.digest || '-' }}</p>
+          </template>
+
+          <template #update_time-data="{ row }">
+            <span class="font-mono text-xs text-slate-500">{{ formatTimeStamp(row.update_time) }}</span>
+          </template>
+
+          <template #author_name-data="{ row }">
+            <span class="text-sm text-slate-700">{{ row.author_name || '-' }}</span>
+          </template>
+
+          <template #readNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.readNum ?? '-' }}</span>
+          </template>
+
+          <template #oldLikeNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.oldLikeNum ?? '-' }}</span>
+          </template>
+
+          <template #shareNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.shareNum ?? '-' }}</span>
+          </template>
+
+          <template #likeNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.likeNum ?? '-' }}</span>
+          </template>
+
+          <template #commentNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.commentNum ?? '-' }}</span>
+          </template>
+
+          <template #contentDownload-data="{ row }">
+            <UBadge :color="row.contentDownload ? 'green' : 'gray'" variant="subtle">
+              {{ row.contentDownload ? '已缓存' : '未缓存' }}
+            </UBadge>
+          </template>
+
+          <template #commentDownload-data="{ row }">
+            <UBadge :color="row.commentDownload ? 'blue' : 'gray'" variant="subtle">
+              {{ row.commentDownload ? '已缓存' : '未缓存' }}
+            </UBadge>
+          </template>
+
+          <template #is_deleted-data="{ row }">
+            <UBadge :color="row.is_deleted ? 'rose' : 'green'" variant="subtle">
+              {{ row.is_deleted ? '已删除' : '正常' }}
+            </UBadge>
+          </template>
+
+          <template #_status-data="{ row }">
+            <span class="text-sm text-slate-600">{{ row._status || '-' }}</span>
+          </template>
+
+          <template #appmsg_album_infos-data="{ row }">
+            <p class="flex max-w-[220px] flex-wrap gap-1">
+              <span
+                v-for="album in row.appmsg_album_infos"
+                :key="album.id"
+                class="rounded-full bg-sky-50 px-2 py-1 text-xs text-sky-700"
+              >
+                #{{ album.title }}
+              </span>
+            </p>
+          </template>
+
+          <template #link-data="{ row }">
+            <span class="max-w-[260px] truncate font-mono text-xs text-slate-500">{{ row.link }}</span>
+          </template>
+
+          <template #aid-data="{ row }">
+            <span class="font-mono text-xs text-slate-500">{{ row.aid }}</span>
+          </template>
+
+          <template #action-data="{ row }">
+            <div class="flex items-center justify-center gap-1">
+              <UTooltip text="访问原文" :popper="{ placement: 'top' }">
+                <UButton
+                  icon="i-lucide:external-link"
+                  color="blue"
+                  square
+                  variant="ghost"
+                  @click="window.open(row.link, '_blank')"
+                />
+              </UTooltip>
+              <UTooltip text="预览" :popper="{ placement: 'top' }">
+                <UButton
+                  :disabled="!row.contentDownload || row.downloading"
+                  icon="i-heroicons:fire-16-solid"
+                  :color="row.contentDownload ? 'blue' : 'rose'"
+                  square
+                  variant="ghost"
+                  @click="preview(row)"
+                />
+              </UTooltip>
+            </div>
+          </template>
+          </UTable>
+        </div>
+      </section>
     </div>
 
     <PreviewArticle ref="previewArticleRef" />

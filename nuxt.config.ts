@@ -14,7 +14,6 @@ export default defineNuxtConfig({
     aiApiKey: process.env.AI_API_KEY || '',
     aiBaseUrl: process.env.AI_BASE_URL || '',
     public: {
-      aggridLicense: process.env.NUXT_AGGRID_LICENSE,
       sentry: {
         dsn: process.env.NUXT_SENTRY_DSN,
       },

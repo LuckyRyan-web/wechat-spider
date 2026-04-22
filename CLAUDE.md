@@ -52,12 +52,12 @@ yarn docker:publish
 - `server/api/web/mp/` — 代理微信公众平台请求的 Nitro 端点
 - `server/utils/` — 服务端工具：代理请求处理、Cookie 管理、日志
 - `shared/utils/` — 客户端与服务端共享代码（HTML 解析、请求工具函数）
-- `config/` — 应用常量、公共 API 端点定义、AG Grid 配置
+- `config/` — 应用常量、公共 API 端点定义与页面配置
 - `types/` — TypeScript 类型定义（AppMsgEx、AccountInfo、credentials、comments 等）
 
 ### UI 技术栈
 
-Nuxt UI v2 + TailwindCSS 提供组件和样式。AG Grid Enterprise 用于文章数据表格。Monaco Editor 用于代码/调试视图。
+Nuxt UI v2 + TailwindCSS 提供组件和样式。数据表格统一使用 Nuxt UI Table。Monaco Editor 用于代码/调试视图。
 
 ## 代码规范
 
@@ -69,7 +69,6 @@ Nuxt UI v2 + TailwindCSS 提供组件和样式。AG Grid Enterprise 用于文章
 ## 环境变量
 
 复制 `.env.example` 为 `.env`，关键变量：
-- `NUXT_AGGRID_LICENSE` — AG Grid 企业版授权密钥
 - `NITRO_KV_DRIVER` — 存储驱动（本地/Docker 用 `fs`，Cloudflare 用 `cloudflare-kv-binding`）
 - `NITRO_KV_BASE` — KV 数据目录（默认：`.data/kv`）
 - `NUXT_DEBUG_MP_REQUEST` — 开启微信代理请求调试（仅开发环境）

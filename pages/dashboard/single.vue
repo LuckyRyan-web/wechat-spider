@@ -1,19 +1,5 @@
 <script setup lang="ts">
-import {
-  type ColDef,
-  type FilterChangedEvent,
-  type GetRowIdParams,
-  type GridApi,
-  type GridOptions,
-  type GridReadyEvent,
-  type ICellRendererParams,
-  type SelectionChangedEvent,
-  type ValueFormatterParams,
-  type ValueGetterParams,
-} from 'ag-grid-community';
-import { AgGridVue } from 'ag-grid-vue3';
 import dayjs from 'dayjs';
-import { defu } from 'defu';
 import { onMounted } from 'vue';
 import { formatTimeStamp } from '#shared/utils/helpers';
 import { buildServerArticleRow } from '#shared/utils/server-articles';
@@ -24,17 +10,18 @@ import {
   type ServerSingleArticleRow,
   saveServerArticles,
 } from '~/apis/server';
-import GridArticleActions from '~/components/grid/ArticleActions.vue';
-import GridLoading from '~/components/grid/Loading.vue';
-import GridNoRows from '~/components/grid/NoRows.vue';
 import PreviewArticle from '~/components/preview/Article.vue';
 import toastFactory from '~/composables/toast';
 import { websiteName } from '~/config';
-import { sharedGridOptions } from '~/config/shared-grid-options';
 import type { Preferences } from '~/types/preferences';
 import type { AppMsgExWithFakeID } from '~/types/types';
 import type { ArticleMetadata, DownloadMetadata } from '~/utils/download/types';
-import { createBooleanColumnFilterParams, createDateColumnFilterParams } from '~/utils/grid';
+import {
+  type ColumnVisibilityState,
+  createColumnVisibilityState,
+  type DisplayColumn,
+  getVisibleTableColumns,
+} from '~/utils/table-columns';
 
 useHead({
   title: `单篇文章下载 | ${websiteName}`,
@@ -68,186 +55,30 @@ const toast = toastFactory();
 const inputUrl = ref('');
 const globalRowData = ref<SingleArticleRow[]>([]);
 
-const columnDefs = ref<ColDef[]>([
-  {
-    headerName: 'fakeid',
-    field: 'fakeid',
-    cellDataType: 'text',
-    filter: 'agTextColumnFilter',
-    minWidth: 220,
-    initialHide: true,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '标题',
-    field: 'title',
-    cellDataType: 'text',
-    filter: 'agTextColumnFilter',
-    flex: 2,
-    minWidth: 220,
-    tooltipField: 'title',
-  },
-  {
-    headerName: '链接',
-    field: 'link',
-    cellDataType: 'text',
-    filter: 'agTextColumnFilter',
-    flex: 3,
-    minWidth: 240,
-    cellClass: 'font-mono',
-  },
-  {
-    headerName: '文章状态',
-    field: '_status',
-    valueFormatter: p => p.value,
-    filter: 'agSetColumnFilter',
-    filterParams: {
-      valueFormatter: (p: ValueFormatterParams) => p.value,
-    },
-    minWidth: 150,
-    initialHide: true,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '作者',
-    field: 'author_name',
-    cellDataType: 'text',
-    filter: 'agSetColumnFilter',
-    flex: 1,
-    minWidth: 140,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '发布时间',
-    field: 'update_time',
-    valueFormatter: (params: ValueFormatterParams) => (params.value ? formatTimeStamp(params.value) : '--'),
-    filter: 'agDateColumnFilter',
-    filterParams: createDateColumnFilterParams(),
-    filterValueGetter: (params: ValueGetterParams) => {
-      return new Date(params.getValue('update_time') * 1000);
-    },
-    flex: 1,
-    minWidth: 180,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '内容已下载',
-    field: 'contentDownload',
-    cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已下载', '未下载'),
-    minWidth: 140,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    field: 'commentDownload',
-    headerName: '留言已下载',
-    cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已下载', '未下载'),
-    minWidth: 150,
-    cellClass: 'flex justify-center items-center',
-  },
-  {
-    headerName: '阅读',
-    field: 'readNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '点赞',
-    field: 'oldLikeNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '分享',
-    field: 'shareNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '喜欢',
-    field: 'likeNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '留言',
-    field: 'commentNum',
-    cellDataType: 'number',
-    filter: 'agNumberColumnFilter',
-    minWidth: 100,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    headerName: '操作',
-    colId: 'single-action',
-    field: 'link',
-    sortable: false,
-    filter: false,
-    cellRenderer: GridArticleActions,
-    cellRendererParams: {
-      onPreview: (params: ICellRendererParams) => {
-        void previewRow(params.data as SingleArticleRow);
-      },
-      onGotoLink: (params: ICellRendererParams) => {
-        window.open(params.value as string, '_blank', 'noopener');
-      },
-    },
-    width: 110,
-    pinned: 'right',
-    cellClass: 'flex justify-center items-center',
-  },
-]);
+const tableColumns: DisplayColumn[] = [
+  { key: 'select', label: '选择', required: true },
+  { key: 'title', label: '标题' },
+  { key: 'link', label: '链接', visible: false },
+  { key: 'author_name', label: '作者' },
+  { key: 'update_time', label: '发布时间' },
+  { key: 'contentDownload', label: '正文缓存' },
+  { key: 'commentDownload', label: '留言缓存', visible: false },
+  { key: 'readNum', label: '阅读' },
+  { key: 'oldLikeNum', label: '点赞' },
+  { key: 'shareNum', label: '分享', visible: false },
+  { key: 'likeNum', label: '喜欢', visible: false },
+  { key: 'commentNum', label: '留言', visible: false },
+  { key: '_status', label: '文章状态', visible: false },
+  { key: 'fakeid', label: 'fakeid', visible: false },
+  { key: 'action', label: '操作', required: true },
+];
 
-// 注意，`defu`函数最左边的参数优先级最高
-const gridOptions: GridOptions = defu(
-  {
-    animateRows: true,
-    columnDefs: columnDefs.value,
-    getRowId: (params: GetRowIdParams) => params.data.id,
-    components: {
-      agLoadingOverlay: GridLoading,
-      agNoRowsOverlay: GridNoRows,
-    },
-    overlayLoadingTemplate: '<grid-loading />',
-    overlayNoRowsTemplate: '<grid-no-rows />',
-  },
-  sharedGridOptions
+const columnVisibility = useLocalStorage<ColumnVisibilityState>(
+  'tableColumnVisibility-single',
+  createColumnVisibilityState(tableColumns)
 );
-
-const gridApi = shallowRef<GridApi | null>(null);
+const visibleColumns = computed(() => getVisibleTableColumns(tableColumns, columnVisibility.value));
 const previewArticleRef = ref<typeof PreviewArticle | null>(null);
-
-function refreshGrid() {
-  gridApi.value?.setGridOption('rowData', globalRowData.value);
-}
-
-function onGridReady(event: GridReadyEvent) {
-  gridApi.value = event.api;
-  refreshGrid();
-}
-
-function onFilterChanged(event: FilterChangedEvent) {
-  event.api.deselectAll();
-}
-
-watch(
-  globalRowData,
-  () => {
-    refreshGrid();
-  },
-  { deep: true }
-);
 
 function normalizeUrl(url: string) {
   const trimmed = url.trim();
@@ -403,7 +234,6 @@ async function addArticle() {
     const row = createRow(normalized);
     globalRowData.value = [row, ...globalRowData.value];
     await persistSingleArticleRow(row);
-    refreshGrid();
     inputUrl.value = '';
     await downloadRows([row], { silent: true });
   } catch (error: any) {
@@ -460,21 +290,22 @@ async function persistSingleArticleRow(row: SingleArticleRow) {
   await syncSingleArticleToServer(row, article);
 }
 
-function getSelectedRows(): SingleArticleRow[] {
-  if (!gridApi.value) return [];
-  return gridApi.value.getSelectedRows() as SingleArticleRow[];
-}
-
 function updateRow(article: SingleArticleRow) {
-  const rowNode = gridApi.value?.getRowNode(article.id);
-  if (rowNode) {
-    rowNode.updateData(article);
+  const current = globalRowData.value.find(row => row.id === article.id);
+  if (current) {
+    Object.assign(current, article);
+    reconcileSelectedArticles();
   }
 }
 
-const selectedArticles = shallowRef<SingleArticleRow[]>([]);
-function onSelectionChanged(event: SelectionChangedEvent) {
-  selectedArticles.value = (event.selectedNodes || []).map(node => node.data);
+const selectedArticles = ref<SingleArticleRow[]>([]);
+function reconcileSelectedArticles() {
+  const selectedIds = new Set(selectedArticles.value.map(article => article.id));
+  selectedArticles.value = globalRowData.value.filter(article => selectedIds.has(article.id));
+}
+
+function getSelectedRows(): SingleArticleRow[] {
+  return selectedArticles.value;
 }
 const selectedArticleUrls = computed(() => {
   return selectedArticles.value.map(article => article.link);
@@ -652,8 +483,7 @@ async function removeRows() {
   try {
     await Promise.all(selectedRows.map(row => deleteRowData(row)));
     globalRowData.value = globalRowData.value.filter(row => !selectedRows.some(sel => sel.id === row.id));
-    gridApi.value?.deselectAll();
-    refreshGrid();
+    selectedArticles.value = [];
     toast.success('移除成功', `已移除 ${selectedRows.length} 篇文章`);
   } catch (error: any) {
     toast.error('移除失败', error?.message || '删除本地缓存时出错');
@@ -727,15 +557,103 @@ async function removeRows() {
         </div>
       </header>
 
-      <ag-grid-vue
-        style="width: 100%; height: 100%"
-        :rowData="globalRowData"
-        :columnDefs="columnDefs"
-        :gridOptions="gridOptions"
-        @grid-ready="onGridReady"
-        @filter-changed="onFilterChanged"
-        @selection-changed="onSelectionChanged"
-      />
+      <div class="flex items-center justify-between gap-3 px-3 py-2">
+        <p class="text-sm text-slate-500">已选 {{ selectedArticles.length }} 篇文章</p>
+        <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
+      </div>
+
+      <div class="min-h-0 flex-1 overflow-auto px-3 pb-3">
+        <UTable
+          v-model="selectedArticles"
+          by="id"
+          :columns="visibleColumns"
+          :rows="globalRowData"
+          :empty-state="{ icon: 'i-lucide:file-plus-2', label: '暂无单篇文章' }"
+        >
+          <template #title-data="{ row }">
+            <div class="min-w-[240px] max-w-[420px]">
+              <p class="font-medium text-slate-900 line-clamp-1" :title="row.title">{{ row.title }}</p>
+              <p class="mt-1 text-xs text-slate-500 line-clamp-2">{{ row.digest || row.link }}</p>
+            </div>
+          </template>
+
+          <template #link-data="{ row }">
+            <span class="max-w-[320px] truncate font-mono text-xs text-slate-500">{{ row.link }}</span>
+          </template>
+
+          <template #author_name-data="{ row }">
+            <span class="text-sm text-slate-700">{{ row.author_name || '-' }}</span>
+          </template>
+
+          <template #update_time-data="{ row }">
+            <span class="font-mono text-xs text-slate-500">{{ row.update_time ? formatTimeStamp(row.update_time) : '--' }}</span>
+          </template>
+
+          <template #contentDownload-data="{ row }">
+            <UBadge :color="row.contentDownload ? 'green' : 'gray'" variant="subtle">
+              {{ row.contentDownload ? '已缓存' : '未缓存' }}
+            </UBadge>
+          </template>
+
+          <template #commentDownload-data="{ row }">
+            <UBadge :color="row.commentDownload ? 'blue' : 'gray'" variant="subtle">
+              {{ row.commentDownload ? '已缓存' : '未缓存' }}
+            </UBadge>
+          </template>
+
+          <template #readNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.readNum ?? '-' }}</span>
+          </template>
+
+          <template #oldLikeNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.oldLikeNum ?? '-' }}</span>
+          </template>
+
+          <template #shareNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.shareNum ?? '-' }}</span>
+          </template>
+
+          <template #likeNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.likeNum ?? '-' }}</span>
+          </template>
+
+          <template #commentNum-data="{ row }">
+            <span class="font-mono text-sm text-slate-700">{{ row.commentNum ?? '-' }}</span>
+          </template>
+
+          <template #_status-data="{ row }">
+            <span class="text-sm text-slate-600">{{ row._status || '-' }}</span>
+          </template>
+
+          <template #fakeid-data="{ row }">
+            <span class="font-mono text-xs text-slate-500">{{ row.fakeid }}</span>
+          </template>
+
+          <template #action-data="{ row }">
+            <div class="flex items-center justify-center gap-1">
+              <UTooltip text="访问原文" :popper="{ placement: 'top' }">
+                <UButton
+                  icon="i-lucide:external-link"
+                  color="blue"
+                  square
+                  variant="ghost"
+                  @click="window.open(row.link, '_blank', 'noopener')"
+                />
+              </UTooltip>
+              <UTooltip text="预览" :popper="{ placement: 'top' }">
+                <UButton
+                  :disabled="!row.contentDownload"
+                  icon="i-heroicons:fire-16-solid"
+                  :color="row.contentDownload ? 'blue' : 'rose'"
+                  square
+                  variant="ghost"
+                  @click="previewRow(row)"
+                />
+              </UTooltip>
+            </div>
+          </template>
+        </UTable>
+      </div>
     </div>
 
     <PreviewArticle ref="previewArticleRef" />

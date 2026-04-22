@@ -1,34 +1,24 @@
 <script setup lang="ts">
-import type {
-  ColDef,
-  GetRowIdParams,
-  GridApi,
-  GridOptions,
-  GridReadyEvent,
-  ICellRendererParams,
-  SelectionChangedEvent,
-  ValueGetterParams,
-} from 'ag-grid-community';
-import { AgGridVue } from 'ag-grid-vue3';
-import { defu } from 'defu';
 import { formatTimeStamp } from '#shared/utils/helpers';
 import { getAccountSyncIntervalMs } from '#shared/utils/sync-intervals';
 import { getArticleList } from '~/apis';
 import { deleteServerArticlesByFakeid, fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
 import GlobalSearchAccountDialog from '~/components/global/SearchAccountDialog.vue';
-import GridAccountActions from '~/components/grid/AccountActions.vue';
-import GridLoadProgress from '~/components/grid/LoadProgress.vue';
 import ConfirmModal from '~/components/modal/Confirm.vue';
 import LoginModal from '~/components/modal/Login.vue';
 import toastFactory from '~/composables/toast';
 import useLoginCheck from '~/composables/useLoginCheck';
 import { IMAGE_PROXY, websiteName } from '~/config';
-import { sharedGridOptions } from '~/config/shared-grid-options';
 import type { AccountManifest } from '~/types/account';
 import type { Preferences } from '~/types/preferences';
 import type { AccountInfo } from '~/types/types';
 import { exportAccountJsonFile } from '~/utils/exporter';
-import { createBooleanColumnFilterParams, createDateColumnFilterParams } from '~/utils/grid';
+import {
+  type ColumnVisibilityState,
+  createColumnVisibilityState,
+  type DisplayColumn,
+  getVisibleTableColumns,
+} from '~/utils/table-columns';
 
 useHead({
   title: `公众号管理 | ${websiteName}`,
@@ -111,17 +101,15 @@ function addAccount() {
   searchAccountDialogRef.value!.open();
 }
 function upsertManagedAccountRow(account: Pick<ManagedAccountRow, 'fakeid' | 'nickname' | 'round_head_img'>) {
-  const existing = globalRowData.find(row => row.fakeid === account.fakeid);
+  const existing = globalRowData.value.find(row => row.fakeid === account.fakeid);
   if (existing) {
     existing.nickname = account.nickname;
     existing.round_head_img = account.round_head_img;
-    gridApi.value?.setGridOption('rowData', globalRowData);
     return existing;
   }
 
   const row = createManagedAccountRow(account);
-  globalRowData = [row, ...globalRowData];
-  gridApi.value?.setGridOption('rowData', globalRowData);
+  globalRowData.value = [row, ...globalRowData.value];
   return row;
 }
 
@@ -214,7 +202,6 @@ function rejectLoadAccountArticle(e: any, promise: PromiseInstance) {
 async function updateRow(fakeid: string, overrides: Partial<ManagedAccountRow> = {}) {
   const summaries = await fetchServerArticleAccounts();
   const summary = summaries.accounts.find(item => item.fakeid === fakeid);
-  const rowNode = gridApi.value?.getRowNode(fakeid);
   const nextRow = summary
     ? {
         ...mapServerAccountSummaryToRow(summary),
@@ -225,17 +212,14 @@ async function updateRow(fakeid: string, overrides: Partial<ManagedAccountRow> =
         ...overrides,
       };
 
-  if (rowNode) {
-    rowNode.updateData(nextRow);
+  const existing = globalRowData.value.find(item => item.fakeid === fakeid);
+  if (existing) {
+    Object.assign(existing, nextRow);
   } else {
-    const existingIndex = globalRowData.findIndex(item => item.fakeid === fakeid);
-    if (existingIndex >= 0) {
-      globalRowData.splice(existingIndex, 1, nextRow);
-    } else {
-      globalRowData = [nextRow, ...globalRowData];
-    }
-    gridApi.value?.setGridOption('rowData', globalRowData);
+    globalRowData.value = [nextRow, ...globalRowData.value];
   }
+
+  reconcileSelectedAccounts();
 }
 
 async function _load(account: ManagedAccountRow, begin: number, loadMore: boolean, promise: PromiseInstance) {
@@ -325,217 +309,85 @@ async function loadSelectedAccountArticle() {
   }
 }
 
-let globalRowData: ManagedAccountRow[] = [];
+const globalRowData = ref<ManagedAccountRow[]>([]);
 
 function resolveAvatarSrc(url?: string) {
   if (!url) return '';
   return /^https?:\/\//i.test(url) ? url : IMAGE_PROXY + url;
 }
 
-const columnDefs = ref<ColDef[]>([
-  {
-    colId: 'fakeid',
-    headerName: 'fakeid',
-    field: 'fakeid',
-    cellDataType: 'text',
-    filter: 'agTextColumnFilter',
-    minWidth: 200,
-    cellClass: 'font-mono',
-    initialHide: true,
-  },
-  {
-    colId: 'round_head_img',
-    headerName: '头像',
-    field: 'round_head_img',
-    sortable: false,
-    filter: false,
-    cellRenderer: (params: ICellRendererParams) => {
-      return `<img alt="" src="${resolveAvatarSrc(params.value)}" style="height: 30px; width: 30px; object-fit: cover; border: 1px solid #e5e7eb; border-radius: 100%;" />`;
-    },
-    cellClass: 'flex justify-center items-center',
-    minWidth: 80,
-  },
-  {
-    colId: 'nickname',
-    headerName: '名称',
-    field: 'nickname',
-    cellDataType: 'text',
-    filter: 'agTextColumnFilter',
-    tooltipField: 'nickname',
-    minWidth: 200,
-  },
-  {
-    colId: 'create_time',
-    headerName: '添加时间',
-    field: 'create_time',
-    valueFormatter: p => (p.value ? formatTimeStamp(p.value) : ''),
-    filter: 'agDateColumnFilter',
-    filterParams: createDateColumnFilterParams(),
-    filterValueGetter: (params: ValueGetterParams) => {
-      return new Date(params.getValue('create_time') * 1000);
-    },
-    sort: 'desc',
-    minWidth: 180,
-    initialHide: true,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    colId: 'update_time',
-    headerName: '最后同步时间',
-    field: 'update_time',
-    valueFormatter: p => (p.value ? formatTimeStamp(p.value) : ''),
-    filter: 'agDateColumnFilter',
-    filterParams: createDateColumnFilterParams(),
-    filterValueGetter: (params: ValueGetterParams) => {
-      return new Date(params.getValue('update_time') * 1000);
-    },
-    minWidth: 180,
-    cellClass: 'flex justify-center items-center font-mono',
-  },
-  {
-    colId: 'total_count',
-    headerName: '消息总数',
-    field: 'total_count',
-    cellDataType: 'number',
-    cellRenderer: 'agAnimateShowChangeCellRenderer',
-    filter: 'agNumberColumnFilter',
-    cellClass: 'flex justify-center items-center font-mono',
-    minWidth: 150,
-  },
-  {
-    colId: 'count',
-    headerName: '已同步消息数',
-    field: 'count',
-    cellDataType: 'number',
-    cellRenderer: 'agAnimateShowChangeCellRenderer',
-    filter: 'agNumberColumnFilter',
-    cellClass: 'flex justify-center items-center font-mono',
-    minWidth: 180,
-  },
-  {
-    colId: 'articles',
-    headerName: '已同步文章数',
-    field: 'articles',
-    cellDataType: 'number',
-    cellRenderer: 'agAnimateShowChangeCellRenderer',
-    filter: 'agNumberColumnFilter',
-    cellClass: 'flex justify-center items-center font-mono',
-    minWidth: 180,
-    initialHide: true,
-  },
-  {
-    colId: 'load_percent',
-    headerName: '同步进度',
-    valueGetter: params => (params.data.total_count === 0 ? 0 : params.data.count / params.data.total_count),
-    cellDataType: 'number',
-    cellRenderer: GridLoadProgress,
-    filter: 'agNumberColumnFilter',
-    minWidth: 200,
-  },
-  {
-    colId: 'completed',
-    headerName: '是否同步完成',
-    field: 'completed',
-    cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已同步完成', '未同步完成'),
-    cellClass: 'flex justify-center items-center',
-    headerClass: 'justify-center',
-    minWidth: 200,
-  },
-  {
-    colId: 'action',
-    headerName: '操作',
-    field: 'fakeid',
-    sortable: false,
-    filter: false,
-    cellRenderer: GridAccountActions,
-    cellRendererParams: {
-      onSync: (params: ICellRendererParams) => {
-        if (!checkLogin()) return;
+const tableColumns: DisplayColumn[] = [
+  { key: 'select', label: '选择', required: true },
+  { key: 'round_head_img', label: '头像' },
+  { key: 'nickname', label: '名称' },
+  { key: 'fakeid', label: 'fakeid', visible: false },
+  { key: 'create_time', label: '添加时间', visible: false },
+  { key: 'update_time', label: '最后同步时间' },
+  { key: 'total_count', label: '消息总数' },
+  { key: 'count', label: '已同步消息数' },
+  { key: 'articles', label: '已同步文章数', visible: false },
+  { key: 'load_percent', label: '同步进度' },
+  { key: 'completed', label: '是否同步完成' },
+  { key: 'action', label: '操作', required: true },
+];
 
-        isCanceled.value = false;
-        loadAccountArticle(params.data)
-          .then(() => {
-            toast.success('同步完成', `公众号【${params.data.nickname}】的文章已同步完毕`);
-          })
-          .catch(e => {
-            toast.error('同步失败', e.message);
-          });
-      },
-      onStop: (params: ICellRendererParams) => {
-        isCanceled.value = true;
-        cancelPendingSyncWait();
-
-        syncingRowId.value = null;
-        isSyncing.value = false;
-      },
-      isDeleting: isDeleting,
-      isSyncing: isSyncing,
-      syncingRowId: syncingRowId,
-    },
-    cellClass: 'flex justify-center items-center',
-    maxWidth: 100,
-    pinned: 'right',
-  },
-]);
-
-// 注意，`defu`函数最左边的参数优先级最高
-const gridOptions: GridOptions = defu(
-  {
-    getRowId: (params: GetRowIdParams) => String(params.data.fakeid),
-  },
-  sharedGridOptions
+const columnVisibility = useLocalStorage<ColumnVisibilityState>(
+  'tableColumnVisibility-account',
+  createColumnVisibilityState(tableColumns)
 );
+const visibleColumns = computed(() => getVisibleTableColumns(tableColumns, columnVisibility.value));
+const selectedAccounts = ref<ManagedAccountRow[]>([]);
+const hasSelectedRows = computed(() => selectedAccounts.value.length > 0);
 
-const gridApi = shallowRef<GridApi | null>(null);
-function onGridReady(params: GridReadyEvent) {
-  gridApi.value = params.api;
-
-  restoreColumnState();
-  refresh();
+function reconcileSelectedAccounts() {
+  const selectedFakeids = new Set(selectedAccounts.value.map(row => row.fakeid));
+  selectedAccounts.value = globalRowData.value.filter(row => selectedFakeids.has(row.fakeid));
 }
 
-function onColumnStateChange() {
-  if (gridApi.value) {
-    saveColumnState();
+function formatOptionalTime(value?: number) {
+  return value ? formatTimeStamp(value) : '-';
+}
+
+function syncProgressMax(row: ManagedAccountRow) {
+  return row.total_count || Number.MAX_SAFE_INTEGER;
+}
+
+function syncProgressLabel(row: ManagedAccountRow) {
+  const total = syncProgressMax(row);
+  if (total === Number.MAX_SAFE_INTEGER) {
+    return `${row.count}`;
   }
-}
-function saveColumnState() {
-  const state = gridApi.value?.getColumnState();
-  localStorage.setItem('agGridColumnState-account', JSON.stringify(state));
+  return `${row.count}/${total}`;
 }
 
-function restoreColumnState() {
-  const stateStr = localStorage.getItem('agGridColumnState-account');
-  if (stateStr) {
-    const state = JSON.parse(stateStr);
-    gridApi.value?.applyColumnState({
-      state,
-      applyOrder: true,
+async function syncAccount(row: ManagedAccountRow) {
+  if (!checkLogin()) return;
+
+  isCanceled.value = false;
+  loadAccountArticle(row)
+    .then(() => {
+      toast.success('同步完成', `公众号【${row.nickname}】的文章已同步完毕`);
+    })
+    .catch(e => {
+      toast.error('同步失败', e.message);
     });
-  }
+}
+
+function stopAccountSync() {
+  isCanceled.value = true;
+  cancelPendingSyncWait();
+  syncingRowId.value = null;
+  isSyncing.value = false;
 }
 
 async function refresh() {
   const response = await fetchServerArticleAccounts();
-  globalRowData = response.accounts.map(mapServerAccountSummaryToRow);
-  gridApi.value?.setGridOption('rowData', globalRowData);
+  globalRowData.value = response.accounts.map(mapServerAccountSummaryToRow);
+  reconcileSelectedAccounts();
 }
 
-// 当前是否有选中的行
-const hasSelectedRows = ref(false);
-function onSelectionChanged(evt: SelectionChangedEvent) {
-  hasSelectedRows.value = (evt.selectedNodes?.map(node => node.data) || []).length > 0;
-}
 function getSelectedRows() {
-  const rows: ManagedAccountRow[] = [];
-  gridApi.value?.forEachNodeAfterFilterAndSort(node => {
-    if (node.isSelected()) {
-      rows.push(node.data);
-    }
-  });
-  return rows;
+  return selectedAccounts.value;
 }
 
 // 删除所选的公众号数据
@@ -626,6 +478,13 @@ function exportAccount() {
   }
 }
 
+onMounted(() => {
+  refresh().catch(error => {
+    console.error('加载 SQLite 公众号列表失败:', error);
+    toast.error('加载失败', '获取公众号列表失败');
+  });
+});
+
 const { getActualDateRange } = useSyncDeadline();
 </script>
 
@@ -692,11 +551,101 @@ const { getActualDateRange } = useSyncDeadline();
           </div>
         </div>
 
-        <div class="min-h-0 flex-1">
-          <ag-grid-vue style="width: 100%; height: 100%" :rowData="globalRowData" :columnDefs="columnDefs"
-            :gridOptions="gridOptions" @grid-ready="onGridReady" @selection-changed="onSelectionChanged"
-            @column-moved="onColumnStateChange" @column-visible="onColumnStateChange"
-            @column-pinned="onColumnStateChange" @column-resized="onColumnStateChange"></ag-grid-vue>
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-3">
+          <p class="text-sm text-slate-500">已选 {{ selectedAccounts.length }} 个公众号</p>
+          <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
+        </div>
+
+        <div class="min-h-0 flex-1 overflow-auto p-4">
+          <UTable
+            v-model="selectedAccounts"
+            by="fakeid"
+            :columns="visibleColumns"
+            :rows="globalRowData"
+            :empty-state="{ icon: 'i-lucide:users-round', label: '暂无已接入账号' }"
+          >
+            <template #round_head_img-data="{ row }">
+              <div class="flex justify-center">
+                <img
+                  v-if="row.round_head_img"
+                  :src="resolveAvatarSrc(row.round_head_img)"
+                  class="size-8 rounded-full border border-slate-200 object-cover"
+                  alt=""
+                />
+                <span v-else class="text-xs text-slate-400">-</span>
+              </div>
+            </template>
+
+            <template #nickname-data="{ row }">
+              <div class="min-w-[180px]">
+                <p class="font-medium text-slate-900">{{ row.nickname || '-' }}</p>
+                <p class="mt-1 text-xs font-mono text-slate-400">{{ row.fakeid }}</p>
+              </div>
+            </template>
+
+            <template #fakeid-data="{ row }">
+              <span class="font-mono text-xs text-slate-500">{{ row.fakeid }}</span>
+            </template>
+
+            <template #create_time-data="{ row }">
+              <span class="font-mono text-xs text-slate-500">{{ formatOptionalTime(row.create_time) }}</span>
+            </template>
+
+            <template #update_time-data="{ row }">
+              <span class="font-mono text-xs text-slate-500">{{ formatOptionalTime(row.update_time) }}</span>
+            </template>
+
+            <template #total_count-data="{ row }">
+              <span class="font-mono text-sm text-slate-700">{{ row.total_count }}</span>
+            </template>
+
+            <template #count-data="{ row }">
+              <span class="font-mono text-sm text-slate-700">{{ row.count }}</span>
+            </template>
+
+            <template #articles-data="{ row }">
+              <span class="font-mono text-sm text-slate-700">{{ row.articles }}</span>
+            </template>
+
+            <template #load_percent-data="{ row }">
+              <div class="flex min-w-[220px] items-center gap-3">
+                <UProgress color="sky" :value="row.count" :max="syncProgressMax(row)" class="flex-1" />
+                <span class="text-xs font-medium text-slate-500">{{ syncProgressLabel(row) }}</span>
+              </div>
+            </template>
+
+            <template #completed-data="{ row }">
+              <UBadge :color="row.completed ? 'green' : 'gray'" variant="subtle">
+                {{ row.completed ? '已同步完成' : '未同步完成' }}
+              </UBadge>
+            </template>
+
+            <template #action-data="{ row }">
+              <div class="flex items-center justify-center gap-3">
+                <UButton
+                  v-if="isSyncing && row.fakeid === syncingRowId"
+                  color="green"
+                  size="xs"
+                  variant="soft"
+                  class="rounded-full px-3"
+                  @click="stopAccountSync"
+                >
+                  <UIcon name="i-lucide:loader-circle" class="size-4 animate-spin" />
+                  停止
+                </UButton>
+                <UButton
+                  v-else
+                  icon="i-heroicons:arrow-path-rounded-square-20-solid"
+                  color="white"
+                  size="xs"
+                  variant="soft"
+                  class="rounded-full border border-slate-200 text-slate-700"
+                  :disabled="isDeleting || isSyncing"
+                  @click="syncAccount(row)"
+                />
+              </div>
+            </template>
+          </UTable>
         </div>
       </section>
     </div>
