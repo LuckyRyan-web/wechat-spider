@@ -125,10 +125,10 @@ import { vElementVisibility } from '@vueuse/components';
 import { ArrowDownNarrowWide, ArrowUpNarrowWide, Loader } from 'lucide-vue-next';
 import { sleep } from '#shared/utils/helpers';
 import { request } from '#shared/utils/request';
+import type { ServerArticleAccountRow } from '~/apis/server';
 import AccountSelectorForAlbum from '~/components/selector/AccountSelectorForAlbum.vue';
 import { useDownloadAlbum } from '~/composables/useBatchDownload';
 import { websiteName } from '~/config';
-import { type MpAccount } from '~/store/v2/info';
 import type { AppMsgAlbumResult, ArticleItem, BaseInfo } from '~/types/album';
 import type { AppMsgAlbumInfo, DownloadableArticle } from '~/types/types';
 import { gotoLink } from '~/utils';
@@ -138,7 +138,7 @@ useHead({
   title: `合集下载 | ${websiteName}`,
 });
 
-interface AccountInfo extends MpAccount {
+interface AccountInfo extends ServerArticleAccountRow {
   albums?: AppMsgAlbumInfo[];
 }
 

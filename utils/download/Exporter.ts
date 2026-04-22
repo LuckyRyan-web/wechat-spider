@@ -5,17 +5,12 @@ import { filterInvalidFilenameChars, sleep } from '#shared/utils/helpers';
 import { parseCgiDataNew } from '#shared/utils/html';
 import { renderHTMLFromCgiDataNew, renderTextFromCgiDataNew } from '#shared/utils/renderer';
 import usePreferences from '~/composables/usePreferences';
-import { getArticleByLink } from '~/store/v2/article';
-import { getHtmlCache, type HtmlAsset } from '~/store/v2/html';
-import { getAccountNameByFakeid, getAllInfo, type MpAccount } from '~/store/v2/info';
-import { getMetadataCache } from '~/store/v2/metadata';
-import { getResourceCache, updateResourceCache } from '~/store/v2/resource';
-import { getResourceMapCache, updateResourceMapCache } from '~/store/v2/resource-map';
 import type { Preferences } from '~/types/preferences';
 import { getArticleComments, renderComments } from '~/utils/comment';
 import { BaseDownloader } from '~/utils/download/BaseDownloader';
+import { resolveAccountSummaries, resolveArticle, resolveHtmlAsset } from '~/utils/download/server-runtime';
 import { type ExcelExportEntity, export2ExcelFile, export2JsonFile } from '~/utils/exporter';
-import type { DownloadOptions } from './types';
+import type { DownloadOptions, HtmlDownloadAsset } from './types';
 
 // 导出类型
 type ExportType = 'excel' | 'json' | 'html' | 'txt' | 'markdown' | 'word' | 'pdf';
@@ -24,15 +19,19 @@ const preferences: Ref<Preferences> = usePreferences() as unknown as Ref<Prefere
 
 export class Exporter extends BaseDownloader {
   private exportType: ExportType = 'html';
-  private allAccountInfo: MpAccount[] = [];
+  private allAccountInfo: Array<{ fakeid: string; nickname?: string }> = [];
 
   // 导出的根目录
   private exportRootDirectoryHandle: FileSystemDirectoryHandle | null = null;
   private readonly resources: Set<{ url: string; fakeid: string }>;
+  private readonly resourceCache: Map<string, Blob>;
+  private readonly resourceMaps: Map<string, string[]>;
 
   constructor(urls: string[], options: DownloadOptions = {}) {
     super(urls, options);
     this.resources = new Set();
+    this.resourceCache = new Map();
+    this.resourceMaps = new Map();
   }
 
   // 启动导出任务
@@ -56,7 +55,7 @@ export class Exporter extends BaseDownloader {
     const start = Date.now();
     this.emit('export:begin');
 
-    this.allAccountInfo = await getAllInfo();
+    this.allAccountInfo = await resolveAccountSummaries();
 
     try {
       if (this.exportType === 'excel') {
@@ -95,12 +94,12 @@ export class Exporter extends BaseDownloader {
     const parser = new DOMParser();
 
     for (const url of this.urls) {
-      const article = await getArticleByLink(url);
+      const article = await resolveArticle(url);
       if (!article) {
         continue;
       }
 
-      const cached = await getHtmlCache(url);
+      const cached = await resolveHtmlAsset(url);
       if (!cached) {
         console.warn(`文章(url: ${url} )的 html 还未下载，不能导出`);
         continue;
@@ -142,11 +141,7 @@ export class Exporter extends BaseDownloader {
         }
       );
 
-      await updateResourceMapCache({
-        fakeid: article.fakeid,
-        url: url,
-        resources: resources,
-      });
+      this.resourceMaps.set(url, [...new Set(resources)]);
     }
   }
 
@@ -226,8 +221,7 @@ export class Exporter extends BaseDownloader {
     this.pending.add(url);
 
     // 检查缓存是否可用，避免重复下载相同资源
-    const cached = await getResourceCache(url);
-    if (cached) {
+    if (this.resourceCache.has(url)) {
       this.pending.delete(url);
       this.completed.add(url);
       return;
@@ -238,11 +232,7 @@ export class Exporter extends BaseDownloader {
 
       try {
         const blob = await this.download(fakeid, url, proxy);
-        await updateResourceCache({
-          fakeid: fakeid,
-          url: url,
-          file: blob,
-        });
+        this.resourceCache.set(url, blob);
         this.pending.delete(url);
         this.completed.add(url);
         this.proxyManager.recordSuccess(proxy);
@@ -267,20 +257,17 @@ export class Exporter extends BaseDownloader {
       const url = this.urls[i];
       console.debug(`(${i + 1}/${total})开始导出: ${url}`);
 
-      const article = await getArticleByLink(url);
-      const accountName = await getAccountNameByFakeid(article.fakeid);
+      const article = await resolveArticle(url);
+      if (!article) {
+        this.emit('export:progress', i + 1);
+        continue;
+      }
+      const accountName = this.resolveAccountName(article.fakeid);
       const exportedArticle: ExcelExportEntity = { ...article, _accountName: accountName };
       if (preferences.value.exportConfig.exportExcelIncludeContent) {
         exportedArticle.content = await this.getRenderedText(url);
       }
-      const metadata = await getMetadataCache(url);
-      if (metadata) {
-        exportedArticle.readNum = metadata.readNum;
-        exportedArticle.oldLikeNum = metadata.oldLikeNum;
-        exportedArticle.shareNum = metadata.shareNum;
-        exportedArticle.likeNum = metadata.likeNum;
-        exportedArticle.commentNum = metadata.commentNum;
-      }
+      Object.assign(exportedArticle, this.extractArticleMetrics(article));
       data.push(exportedArticle);
 
       this.emit('export:progress', i + 1);
@@ -300,21 +287,18 @@ export class Exporter extends BaseDownloader {
       const url = this.urls[i];
       console.log(`(${i + 1}/${total})开始导出: ${url}`);
 
-      const article = await getArticleByLink(url);
-      const accountName = await getAccountNameByFakeid(article.fakeid);
+      const article = await resolveArticle(url);
+      if (!article) {
+        this.emit('export:progress', i + 1);
+        continue;
+      }
+      const accountName = this.resolveAccountName(article.fakeid);
       const exportedArticle: ExcelExportEntity = { ...article, _accountName: accountName };
 
       if (preferences.value.exportConfig.exportJsonIncludeContent) {
         exportedArticle.content = await this.getRenderedText(url);
       }
-      const metadata = await getMetadataCache(url);
-      if (metadata) {
-        exportedArticle.readNum = metadata.readNum;
-        exportedArticle.oldLikeNum = metadata.oldLikeNum;
-        exportedArticle.shareNum = metadata.shareNum;
-        exportedArticle.likeNum = metadata.likeNum;
-        exportedArticle.commentNum = metadata.commentNum;
-      }
+      Object.assign(exportedArticle, this.extractArticleMetrics(article));
       if (preferences.value.exportConfig.exportJsonIncludeComments) {
         // 包含评论
         exportedArticle.comments = await getArticleComments(url);
@@ -336,7 +320,7 @@ export class Exporter extends BaseDownloader {
     await this.processFileExportQueue(
       this.urls,
       async url => {
-        const cached = await getHtmlCache(url);
+        const cached = await resolveHtmlAsset(url);
         if (!cached) {
           console.warn(`文章(url: ${url} )的 html 还未下载，不能导出`);
           return;
@@ -346,23 +330,23 @@ export class Exporter extends BaseDownloader {
 
         console.log(`开始导出: ${cached.title}，目录名: ${dirname}`);
         const html = await cached.file.text();
-        const resourceMap = await getResourceMapCache(url);
+        const resourceMap = this.resourceMaps.get(url);
         if (!resourceMap) {
           console.warn(`文章(url: ${url} )的 resource-map 缺失，无法导出`);
           return;
         }
 
         const urlmap = new Map<string, string>();
-        for (const resourceUrl of resourceMap.resources) {
-          const resource = await getResourceCache(resourceUrl);
+        for (const resourceUrl of resourceMap) {
+          const resource = this.resourceCache.get(resourceUrl);
           if (!resource) {
             continue;
           }
 
           const uuid = new Date().getTime() + Math.random().toString();
-          const ext = mime.getExtension(resource.file.type);
+          const ext = mime.getExtension(resource.type);
           if (ext) {
-            await this.writeFile(dirname + `/assets/${uuid}.${ext}`, resource.file);
+            await this.writeFile(dirname + `/assets/${uuid}.${ext}`, resource);
             urlmap.set(resourceUrl, `./assets/${uuid}.${ext}`);
           }
         }
@@ -442,7 +426,7 @@ export class Exporter extends BaseDownloader {
    * 使用 parseCgiDataNew + renderHTMLFromCgiDataNew 管线
    */
   private async getRenderedHTML(url: string, comments = false): Promise<string> {
-    const cached = await getHtmlCache(url);
+    const cached = await resolveHtmlAsset(url);
     if (!cached) {
       console.warn(`文章(url: ${url})的 html 还未下载，不能导出其内容`);
       return '';
@@ -461,7 +445,7 @@ export class Exporter extends BaseDownloader {
    * 使用 parseCgiDataNew + renderTextFromCgiDataNew 管线
    */
   private async getRenderedText(url: string): Promise<string> {
-    const cached = await getHtmlCache(url);
+    const cached = await resolveHtmlAsset(url);
     if (!cached) {
       console.warn(`文章(url: ${url})的 html 还未下载，不能导出其内容`);
       return '';
@@ -482,7 +466,7 @@ export class Exporter extends BaseDownloader {
 
   // 调整最终的 html
   private async normalizeHtml(
-    cachedHtml: HtmlAsset,
+    cachedHtml: HtmlDownloadAsset,
     html: string,
     urlmap: Map<string, string> = new Map()
   ): Promise<string> {
@@ -629,7 +613,8 @@ export class Exporter extends BaseDownloader {
     }
 
     // 渲染阅读量
-    const metadata = await getMetadataCache(cachedHtml.url);
+    const article = await resolveArticle(cachedHtml.url);
+    const metadata = article ? this.extractArticleMetrics(article) : null;
     const $interaction_bar = document.querySelector('#js_article_bottom_bar .interaction_bar');
     if ($interaction_bar) {
       $interaction_bar.insertAdjacentHTML(
@@ -870,7 +855,10 @@ ${commentHTML}
     let dirnameTpl = (preferences.value as Preferences).exportConfig.dirname;
     const maxlength = (preferences.value as Preferences).exportConfig.maxlength;
 
-    const article = await getArticleByLink(articleUrl);
+    const article = await resolveArticle(articleUrl);
+    if (!article) {
+      return filterInvalidFilenameChars(articleUrl).slice(0, maxlength || articleUrl.length);
+    }
     const articleUpdateTime = dayjs.unix(article.update_time);
     const account = this.allAccountInfo.find(account => account.fakeid === article.fakeid);
     if (account && account.nickname) {
@@ -890,5 +878,20 @@ ${commentHTML}
       return dirnameTpl.slice(0, maxlength);
     }
     return dirnameTpl;
+  }
+
+  private resolveAccountName(fakeid: string): string | null {
+    const account = this.allAccountInfo.find(item => item.fakeid === fakeid);
+    return account?.nickname || null;
+  }
+
+  private extractArticleMetrics(article: Partial<ExcelExportEntity>) {
+    return {
+      readNum: article.readNum,
+      oldLikeNum: article.oldLikeNum,
+      shareNum: article.shareNum,
+      likeNum: article.likeNum,
+      commentNum: article.commentNum,
+    };
   }
 }

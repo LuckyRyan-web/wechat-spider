@@ -66,3 +66,17 @@ export interface ArticleMetadata {
   // 留言
   commentNum: number;
 }
+
+export interface DownloadMetadata extends ArticleMetadata {
+  fakeid: string;
+  url: string;
+  title: string;
+}
+
+export interface HtmlDownloadAsset {
+  fakeid: string;
+  url: string;
+  title: string;
+  file: Blob;
+  commentID: string | null;
+}

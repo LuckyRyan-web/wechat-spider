@@ -1,3 +1,5 @@
+import type { CommentResponse, ReplyResponse } from '~/types/comment';
+
 export type AiAnalysisType = 'summary' | 'classification' | 'style';
 
 export interface ServerArticleRow {
@@ -55,6 +57,23 @@ export interface ServerArticleHtmlRow {
   title: string;
   html: string;
   fetched_at: number;
+}
+
+export interface ServerArticleCommentsRow {
+  url: string;
+  fakeid: string;
+  title: string;
+  data: CommentResponse[];
+  updated_at: number;
+}
+
+export interface ServerArticleCommentReplyRow {
+  url: string;
+  content_id: string;
+  fakeid: string;
+  title: string;
+  data: ReplyResponse;
+  updated_at: number;
 }
 
 export type ServerArticleHtmlFetchStatus = 'Success' | 'Deleted' | 'Exception' | 'Error';
@@ -141,6 +160,17 @@ export async function fetchServerArticles(fakeid = '', limit = 100, offset = 0):
 }
 
 /**
+ * 从服务端 SQLite 按文章链接读取单条文章
+ */
+export async function fetchServerArticle(url: string): Promise<ServerSingleArticleRow> {
+  return $fetch<ServerSingleArticleRow>('/api/articles/item', {
+    query: {
+      url,
+    },
+  });
+}
+
+/**
  * 从服务端 SQLite 读取已爬取文章对应的公众号列表
  */
 export async function fetchServerArticleAccounts(): Promise<{ accounts: ServerArticleAccountRow[] }> {
@@ -179,6 +209,20 @@ export async function deleteServerArticle(link: string): Promise<{ success: bool
     method: 'DELETE',
     query: {
       link,
+    },
+  });
+}
+
+/**
+ * 从服务端 SQLite 删除某个公众号的全部文章及其关联缓存
+ */
+export async function deleteServerArticlesByFakeid(
+  fakeid: string
+): Promise<{ success: boolean; deleted_count: number }> {
+  return $fetch<{ success: boolean; deleted_count: number }>('/api/articles', {
+    method: 'DELETE',
+    query: {
+      fakeid,
     },
   });
 }
@@ -251,6 +295,52 @@ export async function deleteServerArticleHtml(url: string): Promise<{ success: b
     query: {
       url,
     },
+  });
+}
+
+/**
+ * 从服务端 SQLite 读取文章评论缓存
+ */
+export async function fetchServerArticleComments(url: string): Promise<ServerArticleCommentsRow> {
+  return $fetch<ServerArticleCommentsRow>('/api/articles/comments', {
+    query: { url },
+  });
+}
+
+/**
+ * 将文章评论缓存写入服务端 SQLite
+ */
+export async function saveServerArticleComments(
+  row: Pick<ServerArticleCommentsRow, 'url' | 'fakeid' | 'title' | 'data'> & { updated_at?: number }
+): Promise<{ success: boolean }> {
+  return $fetch<{ success: boolean }>('/api/articles/comments', {
+    method: 'POST',
+    body: row,
+  });
+}
+
+/**
+ * 从服务端 SQLite 读取文章评论回复缓存
+ */
+export async function fetchServerArticleCommentReplies(
+  url: string
+): Promise<{ replies: ServerArticleCommentReplyRow[] }> {
+  return $fetch<{ replies: ServerArticleCommentReplyRow[] }>('/api/articles/comment-replies', {
+    query: { url },
+  });
+}
+
+/**
+ * 将文章评论回复缓存写入服务端 SQLite
+ */
+export async function saveServerArticleCommentReply(
+  row: Pick<ServerArticleCommentReplyRow, 'url' | 'content_id' | 'fakeid' | 'title' | 'data'> & {
+    updated_at?: number;
+  }
+): Promise<{ success: boolean }> {
+  return $fetch<{ success: boolean }>('/api/articles/comment-replies', {
+    method: 'POST',
+    body: row,
   });
 }
 

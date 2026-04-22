@@ -1,3 +1,4 @@
+import { deleteArticleCommentCache } from './comments.ts';
 import { getDb } from './index.ts';
 
 const SINGLE_ARTICLE_FAKEID = 'SINGLE_ARTICLE_FAKEID';
@@ -179,6 +180,33 @@ export function getArticlesByFakeid(fakeid: string, limit = 100, offset = 0): Si
 export function getArticleByLink(link: string): ArticleRow | undefined {
   const db = getDb();
   return db.prepare('SELECT * FROM articles WHERE link = ?').get(link) as ArticleRow | undefined;
+}
+
+/**
+ * Get a single article row by link, including the has_html flag and effective fakeid/title.
+ */
+export function getArticleListRowByLink(link: string): SingleArticleListRow | undefined {
+  const db = getDb();
+  return db
+    .prepare(
+      `SELECT a.id,
+              ${EFFECTIVE_FAKEID_SQL} AS fakeid,
+              a.aid,
+              ${EFFECTIVE_TITLE_SQL} AS title,
+              a.link,
+              a.digest,
+              a.cover,
+              a.create_time,
+              a.update_time,
+              a.is_deleted,
+              a.raw_json,
+              CASE WHEN h.url IS NOT NULL THEN 1 ELSE 0 END AS has_html
+       FROM articles a
+       LEFT JOIN article_html h ON a.link = h.url
+       WHERE a.link = ?
+       LIMIT 1`
+    )
+    .get(link) as SingleArticleListRow | undefined;
 }
 
 /**
@@ -374,7 +402,7 @@ export function deleteArticleByLink(link: string): void {
 }
 
 /**
- * Delete article rows together with their HTML cache and AI analysis results.
+ * Delete article rows together with their HTML cache, comment cache and AI analysis results.
  * Returns the number of deleted article rows.
  */
 export function deleteArticlesWithRelatedData(links: string[]): number {
@@ -394,6 +422,7 @@ export function deleteArticlesWithRelatedData(links: string[]): number {
     for (const url of urls) {
       deleteAnalysis.run(url);
       deleteHtml.run(url);
+      deleteArticleCommentCache(url);
       deletedCount += deleteArticle.run(url).changes;
     }
 
@@ -401,4 +430,22 @@ export function deleteArticlesWithRelatedData(links: string[]): number {
   });
 
   return remove(uniqueLinks);
+}
+
+/**
+ * Delete all articles for a given fakeid together with their HTML cache and AI analysis results.
+ * Returns the number of deleted article rows.
+ */
+export function deleteArticlesByFakeid(fakeid: string): number {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT a.link
+       FROM articles a
+       LEFT JOIN article_html h ON a.link = h.url
+       WHERE ${EFFECTIVE_FAKEID_SQL} = ?`
+    )
+    .all(fakeid) as Array<{ link: string }>;
+
+  return deleteArticlesWithRelatedData(rows.map(row => row.link));
 }

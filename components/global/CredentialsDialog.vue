@@ -140,11 +140,11 @@
 <script setup lang="ts">
 import dayjs from 'dayjs';
 import { getArticleList, getArticleListWithCredential } from '~/apis';
+import { fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
 import LoginModal from '~/components/modal/Login.vue';
 import toastFactory from '~/composables/toast';
 import useLoginCheck from '~/composables/useLoginCheck';
 import { CREDENTIAL_API_HOST, CREDENTIAL_LIVE_MINUTES, isDev } from '~/config';
-import { getInfoCache, type MpAccount } from '~/store/v2/info';
 import type { ParsedCredential } from '~/types/credential';
 
 export type CredentialState = 'active' | 'inactive' | 'warning';
@@ -185,15 +185,27 @@ const validCredentialCount = computed(() => credentials.value.filter(c => c.vali
 const pendingCredentialCount = computed(() => credentials.value.filter(c => c.valid && !c.added).length);
 const toast = toastFactory();
 const modal = useModal();
+const knownAccounts = ref<ServerArticleAccountRow[]>([]);
 
 const addingBiz = ref<string | null>(null);
 
-async function refreshCredentialAddedState() {
-  const pending = credentials.value.map(async credential => {
-    const info = await getInfoCache(credential.biz);
-    credential.added = Boolean(info);
+function getKnownAccount(fakeid: string) {
+  return knownAccounts.value.find(item => item.fakeid === fakeid);
+}
+
+async function loadKnownAccounts() {
+  try {
+    const response = await fetchServerArticleAccounts();
+    knownAccounts.value = response.accounts;
+  } catch (error) {
+    console.error('加载服务端公众号汇总失败:', error);
+  }
+}
+
+function refreshCredentialAddedState() {
+  credentials.value.forEach(credential => {
+    credential.added = Boolean(getKnownAccount(credential.biz));
   });
-  await Promise.allSettled(pending);
 }
 
 // 监听账号事件，及时更新当前凭据项的按钮状态
@@ -209,6 +221,7 @@ accountEventBus.on((event, payload) => {
     if (target) {
       target.added = false;
     }
+    knownAccounts.value = knownAccounts.value.filter(item => item.fakeid !== payload?.fakeid);
   }
 });
 
@@ -270,7 +283,7 @@ onMounted(() => {
   if (monitoring.value) {
     start();
   }
-  refreshCredentialAddedState();
+  loadKnownAccounts().then(() => refreshCredentialAddedState());
   startListenService();
 });
 
@@ -374,7 +387,7 @@ async function fetchCredentials() {
       continue;
     }
 
-    const info = await getInfoCache(__biz);
+    const info = getKnownAccount(__biz);
     _credentials.push({
       nickname: item.name || info?.nickname,
       avatar: item.avatar || info?.round_head_img,
@@ -437,7 +450,7 @@ async function startListenService(isManual = false) {
         continue;
       }
 
-      const info = await getInfoCache(__biz);
+      const info = getKnownAccount(__biz);
       _credentials.push({
         nickname: item.name || info?.nickname,
         avatar: item.avatar || info?.round_head_img,
@@ -481,7 +494,7 @@ async function addAccount(credential: ParsedCredential) {
 
   addingBiz.value = credential.biz;
   const nickname = credential.nickname || credential.biz;
-  const account: MpAccount = {
+  const account = {
     fakeid: credential.biz,
     completed: false,
     count: 0,
@@ -493,6 +506,7 @@ async function addAccount(credential: ParsedCredential) {
 
   try {
     await getArticleList(account, 0);
+    await loadKnownAccounts();
     credential.added = true;
     toast.success('公众号添加成功', `已成功添加公众号【${nickname}】`);
     // 通知其他视图（如公众号管理列表）立即刷新

@@ -13,6 +13,7 @@ import { AgGridVue } from 'ag-grid-vue3';
 import { defu } from 'defu';
 import { formatTimeStamp } from '#shared/utils/helpers';
 import { getArticleList } from '~/apis';
+import { deleteServerArticlesByFakeid, fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
 import GlobalSearchAccountDialog from '~/components/global/SearchAccountDialog.vue';
 import GridAccountActions from '~/components/grid/AccountActions.vue';
 import GridLoadProgress from '~/components/grid/LoadProgress.vue';
@@ -22,11 +23,9 @@ import toastFactory from '~/composables/toast';
 import useLoginCheck from '~/composables/useLoginCheck';
 import { IMAGE_PROXY, websiteName } from '~/config';
 import { sharedGridOptions } from '~/config/shared-grid-options';
-import { deleteAccountData } from '~/store/v2';
-import { getArticleCache, hitCache } from '~/store/v2/article';
-import { getAllInfo, getInfoCache, importMpAccounts, type MpAccount } from '~/store/v2/info';
 import type { AccountManifest } from '~/types/account';
 import type { Preferences } from '~/types/preferences';
+import type { AccountInfo } from '~/types/types';
 import { exportAccountJsonFile } from '~/utils/exporter';
 import { createBooleanColumnFilterParams, createDateColumnFilterParams } from '~/utils/grid';
 
@@ -37,6 +36,52 @@ useHead({
 interface PromiseInstance {
   resolve: (value: unknown) => void;
   reject: (reason?: any) => void;
+}
+
+interface ManagedAccountRow {
+  fakeid: string;
+  completed: boolean;
+  count: number;
+  articles: number;
+  total_count: number;
+  nickname?: string;
+  round_head_img?: string;
+  create_time?: number;
+  update_time?: number;
+  last_update_time?: number;
+}
+
+function mapServerAccountSummaryToRow(account: ServerArticleAccountRow): ManagedAccountRow {
+  return {
+    fakeid: account.fakeid,
+    completed: true,
+    count: account.article_count,
+    articles: account.article_count,
+    total_count: account.article_count,
+    nickname: account.nickname,
+    round_head_img: account.round_head_img,
+    create_time: account.latest_create_time,
+    update_time: account.latest_create_time,
+    last_update_time: account.latest_create_time,
+  };
+}
+
+function createManagedAccountRow(
+  account: Pick<ManagedAccountRow, 'fakeid' | 'nickname' | 'round_head_img'>
+): ManagedAccountRow {
+  const timestamp = Math.round(Date.now() / 1000);
+  return {
+    fakeid: account.fakeid,
+    completed: false,
+    count: 0,
+    articles: 0,
+    total_count: 0,
+    nickname: account.nickname,
+    round_head_img: account.round_head_img,
+    create_time: timestamp,
+    update_time: timestamp,
+    last_update_time: 0,
+  };
 }
 
 const toast = toastFactory();
@@ -64,14 +109,37 @@ function addAccount() {
 
   searchAccountDialogRef.value!.open();
 }
-async function onSelectAccount(account: MpAccount) {
+function upsertManagedAccountRow(account: Pick<ManagedAccountRow, 'fakeid' | 'nickname' | 'round_head_img'>) {
+  const existing = globalRowData.find(row => row.fakeid === account.fakeid);
+  if (existing) {
+    existing.nickname = account.nickname;
+    existing.round_head_img = account.round_head_img;
+    gridApi.value?.setGridOption('rowData', globalRowData);
+    return existing;
+  }
+
+  const row = createManagedAccountRow(account);
+  globalRowData = [row, ...globalRowData];
+  gridApi.value?.setGridOption('rowData', globalRowData);
+  return row;
+}
+
+async function onSelectAccount(account: AccountInfo) {
   addBtnLoading.value = true;
-  await loadAccountArticle(account, false);
-  await refresh();
-  addBtnLoading.value = false;
-  toast.success('公众号添加成功', `已成功添加公众号【${account.nickname}】，并同步了第一页的文章数据`);
-  // 通知 Credentials 面板按钮立即变更为“已添加”
-  accountEventBus.emit('account-added', { fakeid: account.fakeid });
+  try {
+    const row = upsertManagedAccountRow({
+      fakeid: account.fakeid,
+      nickname: account.nickname,
+      round_head_img: account.round_head_img,
+    });
+    await loadAccountArticle(row, false);
+    await refresh();
+    toast.success('公众号添加成功', `已成功添加公众号【${account.nickname}】，并同步了第一页的文章数据`);
+    // 通知 Credentials 面板按钮立即变更为“已添加”
+    accountEventBus.emit('account-added', { fakeid: account.fakeid });
+  } finally {
+    addBtnLoading.value = false;
+  }
 }
 
 // 表示同步过程中是否执行了取消操作
@@ -84,7 +152,34 @@ const syncingRowId = ref<string | null>(null);
 
 const syncTimer = ref<number | null>(null);
 
-async function _load(account: MpAccount, begin: number, loadMore: boolean, promise: PromiseInstance) {
+async function updateRow(fakeid: string, overrides: Partial<ManagedAccountRow> = {}) {
+  const summaries = await fetchServerArticleAccounts();
+  const summary = summaries.accounts.find(item => item.fakeid === fakeid);
+  const rowNode = gridApi.value?.getRowNode(fakeid);
+  const nextRow = summary
+    ? {
+        ...mapServerAccountSummaryToRow(summary),
+        ...overrides,
+      }
+    : {
+        ...createManagedAccountRow({ fakeid }),
+        ...overrides,
+      };
+
+  if (rowNode) {
+    rowNode.updateData(nextRow);
+  } else {
+    const existingIndex = globalRowData.findIndex(item => item.fakeid === fakeid);
+    if (existingIndex >= 0) {
+      globalRowData.splice(existingIndex, 1, nextRow);
+    } else {
+      globalRowData = [nextRow, ...globalRowData];
+    }
+    gridApi.value?.setGridOption('rowData', globalRowData);
+  }
+}
+
+async function _load(account: ManagedAccountRow, begin: number, loadMore: boolean, promise: PromiseInstance) {
   if (isCanceled.value) {
     isCanceled.value = false; // 这里需要将状态复位
     promise.reject(new Error('已取消同步'));
@@ -94,7 +189,7 @@ async function _load(account: MpAccount, begin: number, loadMore: boolean, promi
   syncingRowId.value = account.fakeid;
   isSyncing.value = true;
 
-  const [articles, completed] = await getArticleList(account, begin);
+  const [articles, completed, totalCount] = await getArticleList(account, begin);
   if (isCanceled.value) {
     isCanceled.value = false;
     promise.reject(new Error('已取消同步'));
@@ -111,26 +206,24 @@ async function _load(account: MpAccount, begin: number, loadMore: boolean, promi
   const count = articles.filter(article => article.itemidx === 1).length; // 消息数
   begin += count;
 
-  // 检查是否可以「快进」，也就是存在比 lastArticle 更早的缓存数据
-  // todo: 这里还可以继续优化，防止出现多段不连续的范围
   const lastArticle = articles.at(-1);
-  if (lastArticle && lastArticle.create_time < account.last_update_time!) {
-    if (await hitCache(account.fakeid, lastArticle.create_time)) {
-      const cachedArticles = await getArticleCache(account.fakeid, lastArticle.create_time);
-
-      // 更新 begin 参数
-      const count = cachedArticles.filter(article => article.itemidx === 1).length;
-      begin += count;
-      articles.push(...cachedArticles);
-    }
-  }
-
-  if (articles.at(-1)!.create_time < syncToTimestamp) {
+  if (lastArticle && lastArticle.create_time < syncToTimestamp) {
     // 已同步到配置的时间范围
     loadMore = false;
   }
 
-  await updateRow(account.fakeid);
+  await updateRow(account.fakeid, {
+    fakeid: account.fakeid,
+    nickname: account.nickname,
+    round_head_img: account.round_head_img,
+    total_count: totalCount,
+    count: begin,
+    articles: Math.max(begin, articles.length),
+    completed: completed || !loadMore,
+    update_time: Math.round(Date.now() / 1000),
+    last_update_time: Math.round(Date.now() / 1000),
+  });
+
   if (loadMore) {
     syncTimer.value = window.setTimeout(
       () => {
@@ -152,7 +245,7 @@ async function _load(account: MpAccount, begin: number, loadMore: boolean, promi
 }
 
 // 同步指定公众号
-async function loadAccountArticle(account: MpAccount, loadMore = true) {
+async function loadAccountArticle(account: ManagedAccountRow, loadMore = true) {
   return new Promise((resolve, reject) => {
     const promise: PromiseInstance = { resolve, reject };
 
@@ -185,7 +278,12 @@ async function loadSelectedAccountArticle() {
   }
 }
 
-let globalRowData: MpAccount[] = [];
+let globalRowData: ManagedAccountRow[] = [];
+
+function resolveAvatarSrc(url?: string) {
+  if (!url) return '';
+  return /^https?:\/\//i.test(url) ? url : IMAGE_PROXY + url;
+}
 
 const columnDefs = ref<ColDef[]>([
   {
@@ -205,7 +303,7 @@ const columnDefs = ref<ColDef[]>([
     sortable: false,
     filter: false,
     cellRenderer: (params: ICellRendererParams) => {
-      return `<img alt="" src="${IMAGE_PROXY + params.value}" style="height: 30px; width: 30px; object-fit: cover; border: 1px solid #e5e7eb; border-radius: 100%;" />`;
+      return `<img alt="" src="${resolveAvatarSrc(params.value)}" style="height: 30px; width: 30px; object-fit: cover; border: 1px solid #e5e7eb; border-radius: 100%;" />`;
     },
     cellClass: 'flex justify-center items-center',
     minWidth: 80,
@@ -376,16 +474,9 @@ function restoreColumnState() {
 }
 
 async function refresh() {
-  globalRowData = await getAllInfo();
+  const response = await fetchServerArticleAccounts();
+  globalRowData = response.accounts.map(mapServerAccountSummaryToRow);
   gridApi.value?.setGridOption('rowData', globalRowData);
-}
-
-async function updateRow(fakeid: string) {
-  const rowNode = gridApi.value?.getRowNode(fakeid);
-  if (rowNode) {
-    const info = await getInfoCache(fakeid);
-    rowNode.updateData(info);
-  }
 }
 
 // 当前是否有选中的行
@@ -394,7 +485,7 @@ function onSelectionChanged(evt: SelectionChangedEvent) {
   hasSelectedRows.value = (evt.selectedNodes?.map(node => node.data) || []).length > 0;
 }
 function getSelectedRows() {
-  const rows: MpAccount[] = [];
+  const rows: ManagedAccountRow[] = [];
   gridApi.value?.forEachNodeAfterFilterAndSort(node => {
     if (node.isSelected()) {
       rows.push(node.data);
@@ -409,11 +500,13 @@ function deleteSelectedAccounts() {
   const ids = rows.map(info => info.fakeid);
   modal.open(ConfirmModal, {
     title: '确定要删除所选公众号的数据吗？',
-    description: '删除之后，该公众号的所有数据(包括已下载的文章和留言等)都将被清空。',
+    description: '删除之后，该公众号在 SQLite 中的文章、HTML 正文缓存和 AI 分析结果都将被清空。',
     async onConfirm() {
       try {
         isDeleting.value = true;
-        await deleteAccountData(ids);
+        for (const fakeid of ids) {
+          await deleteServerArticlesByFakeid(fakeid);
+        }
         // 通知 Credentials 面板这些公众号已被移除
         ids.forEach(fakeid => accountEventBus.emit('account-removed', { fakeid: fakeid }));
       } finally {
@@ -452,8 +545,12 @@ async function handleFileChange(evt: Event) {
         return;
       }
 
-      await importMpAccounts(infos);
+      for (const info of infos) {
+        const row = upsertManagedAccountRow(info);
+        await loadAccountArticle(row, false);
+      }
       await refresh();
+      toast.success('导入公众号', `成功导入并同步了 ${infos.length} 个公众号`);
     } catch (error) {
       console.error('导入公众号时 JSON 解析失败:', error);
       toast.error('导入公众号', (error as Error).message);
@@ -472,7 +569,11 @@ function exportAccount() {
     const data: AccountManifest = {
       version: '1.0',
       usefor: 'wechat-article-exporter',
-      accounts: rows,
+      accounts: rows.map(row => ({
+        fakeid: row.fakeid,
+        nickname: row.nickname,
+        round_head_img: row.round_head_img,
+      })),
     };
     exportAccountJsonFile(data, '公众号');
     toast.success('导出公众号', `成功导出了 ${rows.length} 个公众号`);

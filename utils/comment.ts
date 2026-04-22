@@ -1,7 +1,37 @@
 import { formatTimeStamp } from '#shared/utils/helpers';
-import { getCommentCache } from '~/store/v2/comment';
-import { getCommentReplyCache } from '~/store/v2/comment_reply';
-import { getMetadataCache } from '~/store/v2/metadata';
+import {
+  fetchServerArticle,
+  fetchServerArticleCommentReplies,
+  fetchServerArticleComments,
+  type ServerArticleCommentReplyRow,
+} from '~/apis/server';
+
+async function loadCommentCache(url: string) {
+  try {
+    return await fetchServerArticleComments(url);
+  } catch {
+    return null;
+  }
+}
+
+async function loadCommentReplyMap(url: string) {
+  try {
+    const response = await fetchServerArticleCommentReplies(url);
+    return new Map(response.replies.map((item: ServerArticleCommentReplyRow) => [item.content_id, item]));
+  } catch {
+    return null;
+  }
+}
+
+async function resolveCommentCount(url: string) {
+  try {
+    const article = await fetchServerArticle(url);
+    const raw = JSON.parse(article.raw_json || '{}');
+    return typeof raw.commentNum === 'number' ? raw.commentNum : 0;
+  } catch {
+    return 0;
+  }
+}
 
 /**
  * 从文章 HTML 中提取 comment_id。
@@ -43,7 +73,8 @@ export async function renderComments(url: string) {
   let commentHTML = '';
   let elected_comments = [];
 
-  const commentCache = await getCommentCache(url);
+  const commentCache = await loadCommentCache(url);
+  const replyMap = await loadCommentReplyMap(url);
   if (commentCache) {
     const commentResponse = commentCache.data;
     if (Array.isArray(commentResponse)) {
@@ -54,9 +85,9 @@ export async function renderComments(url: string) {
 
     if (elected_comments.length > 0) {
       // 评论总数
-      const metadata = await getMetadataCache(url);
+      const commentCount = await resolveCommentCount(url);
       commentHTML += '<div style="max-width: 667px;margin: 0 auto;padding: 10px 10px 80px;">';
-      commentHTML += `<p style="font-size: 15px;color: #949494;">留言 ${metadata?.commentNum}</p>`;
+      commentHTML += `<p style="font-size: 15px;color: #949494;">留言 ${commentCount}</p>`;
       commentHTML += '<div style="margin-top: -10px;">';
 
       // 留言列表
@@ -92,7 +123,7 @@ export async function renderComments(url: string) {
 
         // 留言回复列表
         let reply_list = [];
-        const commentReplyResponse = await getCommentReplyCache(url, comment.content_id);
+        const commentReplyResponse = replyMap?.get(comment.content_id) || null;
         if (
           commentReplyResponse &&
           commentReplyResponse.data &&
@@ -152,7 +183,8 @@ export async function renderComments(url: string) {
 // 从本地缓存获取文章的评论数据
 export async function getArticleComments(url: string) {
   let elected_comments = [];
-  const commentCache = await getCommentCache(url);
+  const commentCache = await loadCommentCache(url);
+  const replyMap = await loadCommentReplyMap(url);
   if (commentCache) {
     const commentResponse = commentCache.data;
     if (Array.isArray(commentResponse)) {
@@ -165,7 +197,7 @@ export async function getArticleComments(url: string) {
       for (const comment of elected_comments) {
         // 留言回复列表
         let reply_list = [];
-        const commentReplyResponse = await getCommentReplyCache(url, comment.content_id);
+        const commentReplyResponse = replyMap?.get(comment.content_id) || null;
         if (
           commentReplyResponse &&
           commentReplyResponse.data &&

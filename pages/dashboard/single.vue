@@ -19,7 +19,6 @@ import { formatTimeStamp } from '#shared/utils/helpers';
 import { buildServerArticleRow } from '#shared/utils/server-articles';
 import {
   deleteServerArticle,
-  deleteServerArticleHtml,
   fetchServerArticleHtml,
   fetchSingleServerArticles,
   type ServerSingleArticleRow,
@@ -32,12 +31,9 @@ import PreviewArticle from '~/components/preview/Article.vue';
 import toastFactory from '~/composables/toast';
 import { websiteName } from '~/config';
 import { sharedGridOptions } from '~/config/shared-grid-options';
-import { db } from '~/store/v2/db';
-import { getHtmlCache } from '~/store/v2/html';
-import { type Metadata, updateMetadataCache } from '~/store/v2/metadata';
 import type { Preferences } from '~/types/preferences';
 import type { AppMsgExWithFakeID } from '~/types/types';
-import type { ArticleMetadata } from '~/utils/download/types';
+import type { ArticleMetadata, DownloadMetadata } from '~/utils/download/types';
 import { createBooleanColumnFilterParams, createDateColumnFilterParams } from '~/utils/grid';
 
 useHead({
@@ -310,7 +306,7 @@ function mapServerRowToSingleArticleRow(row: ServerSingleArticleRow): SingleArti
     appmsgid: raw.appmsgid || mid,
     itemidx: raw.itemidx || idx,
     aid: row.aid,
-    contentDownload: Boolean(raw.contentDownload || row.has_html),
+    contentDownload: Boolean(row.has_html),
     commentDownload: Boolean(raw.commentDownload),
     accountName: raw.accountName || null,
     _status: raw._status || '',
@@ -328,46 +324,21 @@ function mapServerRowToSingleArticleRow(row: ServerSingleArticleRow): SingleArti
 }
 
 async function ensureLocalHtmlCache(row: SingleArticleRow) {
-  const cached = await getHtmlCache(row.link);
-  if (cached || !row.contentDownload) {
-    return cached;
+  if (!row.contentDownload) {
+    return null;
   }
 
   try {
     const serverHtml = await fetchServerArticleHtml(row.link);
-    const htmlAsset = {
+    return {
       fakeid: serverHtml.fakeid || row.fakeid,
       url: serverHtml.url,
       title: serverHtml.title || row.title,
-      file: new Blob([serverHtml.html], { type: 'text/html' }),
-      commentID: null,
+      html: serverHtml.html,
     };
-    await db.html.put(htmlAsset);
-    return htmlAsset;
   } catch (error) {
     console.error('从服务端恢复单篇文章 HTML 失败:', error);
-    return undefined;
-  }
-}
-
-async function hydrateLocalCachesFromServerRow(row: SingleArticleRow) {
-  await upsertSingleArticleLocally(row);
-
-  if (hasStoredMetadata(row)) {
-    await updateMetadataCache({
-      fakeid: row.fakeid,
-      url: row.link,
-      title: row.title,
-      readNum: row.readNum ?? 0,
-      oldLikeNum: row.oldLikeNum ?? 0,
-      shareNum: row.shareNum ?? 0,
-      likeNum: row.likeNum ?? 0,
-      commentNum: row.commentNum ?? 0,
-    });
-  }
-
-  if (row.contentDownload) {
-    await ensureLocalHtmlCache(row);
+    return null;
   }
 }
 
@@ -385,7 +356,6 @@ async function loadSingleArticleRows() {
   } while (offset < total);
 
   globalRowData.value = rows;
-  await Promise.allSettled(rows.map(row => hydrateLocalCachesFromServerRow(row)));
 }
 
 onMounted(() => {
@@ -485,22 +455,8 @@ async function syncSingleArticleToServer(row: SingleArticleRow, article: AppMsgE
   }
 }
 
-async function upsertSingleArticleLocally(row: SingleArticleRow, previousFakeid = row.fakeid) {
+async function persistSingleArticleRow(row: SingleArticleRow) {
   const article = buildVirtualArticle(row);
-  const key = `${row.fakeid}:${row.aid}`;
-  const previousKey = `${previousFakeid}:${row.aid}`;
-
-  await db.transaction('rw', 'article', async () => {
-    if (previousKey !== key) {
-      await db.article.delete(previousKey);
-    }
-    await db.article.put(article, key);
-  });
-}
-
-async function persistSingleArticleRow(row: SingleArticleRow, previousFakeid = row.fakeid) {
-  const article = buildVirtualArticle(row);
-  await upsertSingleArticleLocally(row, previousFakeid);
   await syncSingleArticleToServer(row, article);
 }
 
@@ -536,11 +492,10 @@ const {
   onFakeID(url: string, fakeid: string) {
     const article = globalRowData.value.find(article => article.link === url);
     if (article) {
-      const previousFakeid = article.fakeid;
       article.fakeid = fakeid;
       updateRow(article);
 
-      void persistSingleArticleRow(article, previousFakeid);
+      void persistSingleArticleRow(article);
     }
   },
   async onContent(url: string) {
@@ -575,7 +530,7 @@ const {
       void persistSingleArticleRow(article);
     }
   },
-  onMetadata(url: string, metadata: Metadata) {
+  onMetadata(url: string, metadata: DownloadMetadata) {
     const article = globalRowData.value.find(article => article.link === url);
     if (article) {
       article.readNum = metadata.readNum;
@@ -632,7 +587,7 @@ async function downloadRows(targetRows: SingleArticleRow[], options: { silent?: 
 async function updateRowFromHtml(row: SingleArticleRow) {
   const cache = await ensureLocalHtmlCache(row);
   if (!cache) return;
-  const html = await cache.file.text();
+  const html = cache.html;
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
   const title = doc.querySelector('#activity-name')?.textContent?.trim();
@@ -672,7 +627,6 @@ async function previewRow(row: SingleArticleRow) {
     toast.warning('提示', '请先抓取该文章内容');
     return;
   }
-  await ensureLocalHtmlCache(row);
   const article = buildVirtualArticle(row) as AppMsgExWithFakeID;
   previewArticleRef.value?.open(article);
 }
@@ -686,17 +640,7 @@ const {
 } = useExporter();
 
 async function deleteRowData(row: SingleArticleRow) {
-  const key = `${row.fakeid}:${row.aid}`;
-
-  await Promise.all([deleteServerArticle(row.link), deleteServerArticleHtml(row.link)]);
-
-  await db.transaction('rw', ['article', 'comment', 'comment_reply', 'html', 'metadata'], async () => {
-    await db.article.delete(key);
-    await db.comment.delete(row.link);
-    await db.comment_reply.where('url').equals(row.link).delete();
-    await db.html.delete(row.link);
-    await db.metadata.delete(row.link);
-  });
+  await deleteServerArticle(row.link);
 }
 
 async function removeRows() {

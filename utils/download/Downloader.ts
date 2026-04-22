@@ -1,18 +1,13 @@
 import { throwException, timeout } from '#shared/utils/helpers';
 import { parseCgiDataNew, validateHTMLContent } from '#shared/utils/html';
+import { saveServerArticleCommentReply, saveServerArticleComments, saveServerArticleHtml } from '~/apis/server';
 import usePreferences from '~/composables/usePreferences';
-import { getArticleByLink, getSingleArticleByLink } from '~/store/v2/article';
-import { updateCommentCache } from '~/store/v2/comment';
-import { updateCommentReplyCache } from '~/store/v2/comment_reply';
-import { updateDebugCache } from '~/store/v2/debug';
-import { getHtmlCache, updateHtmlCache } from '~/store/v2/html';
-import type { Metadata } from '~/store/v2/metadata';
-import { updateMetadataCache } from '~/store/v2/metadata';
 import type { CommentResponse, ReplyResponse } from '~/types/comment';
 import type { ParsedCredential } from '~/types/credential';
 import type { Preferences } from '~/types/preferences';
 import { BaseDownloader } from '~/utils/download/BaseDownloader';
-import type { DownloadOptions } from './types';
+import { resolveArticle, resolveHtmlAsset } from '~/utils/download/server-runtime';
+import type { DownloadMetadata, DownloadOptions } from './types';
 
 type DownloadType = 'html' | 'metadata' | 'comments' | 'fakeid';
 
@@ -111,7 +106,7 @@ export class Downloader extends BaseDownloader {
   private async fixSingleFakeidTask(url: string) {
     this.pending.add(url);
 
-    const article = await getSingleArticleByLink(url);
+    const article = await resolveArticle(url);
     if (!article) {
       this.pending.delete(url);
       this.failed.add(url);
@@ -148,7 +143,7 @@ export class Downloader extends BaseDownloader {
 
     // html 下载时，需要检查缓存是否可用，避免重复下载相同 html 内容
     if (!preferences.value.downloadConfig.forceDownloadContent) {
-      const cached = await getHtmlCache(url);
+      const cached = await resolveHtmlAsset(url);
       if (cached) {
         this.pending.delete(url);
         this.completed.add(url);
@@ -156,7 +151,7 @@ export class Downloader extends BaseDownloader {
       }
     }
 
-    const article = await getArticleByLink(url);
+    const article = await resolveArticle(url);
     if (!article) {
       this.pending.delete(url);
       this.failed.add(url);
@@ -172,12 +167,9 @@ export class Downloader extends BaseDownloader {
         const [status, commentID] = validateHTMLContent(html);
         if (status === 'Success') {
           // 下载成功
-          await updateHtmlCache({
+          await saveServerArticleHtml(url, html, {
             fakeid: article.fakeid,
-            url: url,
             title: article.title,
-            file: blob,
-            commentID,
           });
           this.pending.delete(url);
           this.completed.add(url);
@@ -206,24 +198,10 @@ export class Downloader extends BaseDownloader {
         } else if (status === 'Exception' && !commentID) {
           // 文章下载失败(风控导致的)
           console.warn(`文章(url: ${url} )下载失败(风控所致)`);
-          await updateDebugCache({
-            fakeid: article.fakeid,
-            type: `exception:${commentID}`,
-            url: url,
-            title: article.title,
-            file: blob,
-          });
           throwException(`文章(url: ${url} )下载失败`);
         } else if (status === 'Error') {
           // 下载失败
           console.warn(`文章(url: ${url} )解析失败`);
-          await updateDebugCache({
-            fakeid: article.fakeid,
-            type: 'parse error',
-            url: url,
-            title: article.title,
-            file: blob,
-          });
           throwException(`文章(url: ${url} )解析失败`);
         }
       } catch (error) {
@@ -239,7 +217,7 @@ export class Downloader extends BaseDownloader {
   private async downloadMetadataTask(url: string): Promise<void> {
     this.pending.add(url);
 
-    const article = await getArticleByLink(url);
+    const article = await resolveArticle(url);
     if (!article) {
       this.pending.delete(url);
       this.failed.add(url);
@@ -268,12 +246,9 @@ export class Downloader extends BaseDownloader {
 
           // 抓取阅读量时，将带有阅读量的html更新到缓存
           if (preferences.value.downloadConfig.metadataOverrideContent) {
-            await updateHtmlCache({
+            await saveServerArticleHtml(url, html, {
               fakeid: article.fakeid,
-              url: url,
               title: article.title,
-              file: blob,
-              commentID,
             });
           }
           this.pending.delete(url);
@@ -303,24 +278,10 @@ export class Downloader extends BaseDownloader {
         } else if (status === 'Exception' && !commentID) {
           // 文章下载失败(风控导致的)
           console.warn(`文章(url: ${url} )下载失败(风控所致)`);
-          await updateDebugCache({
-            fakeid: article.fakeid,
-            type: `exception:${commentID}`,
-            url: url,
-            title: article.title,
-            file: blob,
-          });
           throwException(`文章(url: ${url} )下载失败`);
         } else if (status === 'Error') {
           // 下载文章失败，需要重试
           console.warn(`获取阅读量时发现文章(url: ${url} )解析失败`);
-          await updateDebugCache({
-            fakeid: article.fakeid,
-            type: 'parse error',
-            url: url,
-            title: article.title,
-            file: blob,
-          });
           throwException(`文章(url: ${url} )解析失败`);
         }
       } catch (error) {
@@ -336,7 +297,7 @@ export class Downloader extends BaseDownloader {
   private async downloadCommentsTask(url: string): Promise<void> {
     this.pending.add(url);
 
-    const article = await getArticleByLink(url);
+    const article = await resolveArticle(url);
     if (!article) {
       this.pending.delete(url);
       this.failed.add(url);
@@ -353,9 +314,14 @@ export class Downloader extends BaseDownloader {
     }
 
     // 留言数据不进行缓存
-    const cached = await getHtmlCache(url);
+    const cached = await resolveHtmlAsset(url);
     if (!cached) {
       // 文章还未下载，不能下载留言
+      this.pending.delete(url);
+      this.failed.add(url);
+      return;
+    }
+    if (!cached.commentID) {
       this.pending.delete(url);
       this.failed.add(url);
       return;
@@ -396,10 +362,10 @@ export class Downloader extends BaseDownloader {
       this.failed.add(url);
       return;
     }
-    await updateCommentCache({
+    await saveServerArticleComments({
       fakeid: article.fakeid,
-      url: url,
-      title: title,
+      url,
+      title,
       data: commentResponseArray,
     });
 
@@ -424,12 +390,12 @@ export class Downloader extends BaseDownloader {
 
           if (response.base_resp.ret === 0) {
             // 回复下载成功
-            await updateCommentReplyCache({
+            await saveServerArticleCommentReply({
               fakeid: article.fakeid,
-              url: url,
-              title: title,
+              url,
+              title,
               data: response,
-              contentID: comment.content_id,
+              content_id: comment.content_id,
             });
             continue download_comment_reply;
           } else {
@@ -557,10 +523,13 @@ export class Downloader extends BaseDownloader {
       return;
     }
 
-    const article = await getArticleByLink(url);
+    const article = await resolveArticle(url);
+    if (!article) {
+      return;
+    }
 
     // 写入元数据表
-    const metadata: Metadata = {
+    const metadata: DownloadMetadata = {
       fakeid: article.fakeid,
       url,
       title: article.title,
@@ -571,6 +540,5 @@ export class Downloader extends BaseDownloader {
       commentNum,
     };
     this.emit('download:metadata', url, metadata);
-    await updateMetadataCache(metadata);
   }
 }

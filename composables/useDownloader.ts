@@ -1,8 +1,7 @@
 import { formatElapsedTime } from '#shared/utils/helpers';
 import toastFactory from '~/composables/toast';
-import type { Metadata } from '~/store/v2/metadata';
 import { Downloader } from '~/utils/download/Downloader';
-import type { DownloaderStatus } from '~/utils/download/types';
+import type { DownloaderStatus, DownloadMetadata } from '~/utils/download/types';
 
 export interface DownloadArticleOptions {
   // 文章内容下载成功回调
@@ -15,7 +14,7 @@ export interface DownloadArticleOptions {
   onDelete: (url: string) => void;
 
   // 文章阅读量抓取成功回调
-  onMetadata: (url: string, metadata: Metadata) => void;
+  onMetadata: (url: string, metadata: DownloadMetadata) => void;
 
   // 文章留言抓取成功回调
   onComment: (url: string) => void;
@@ -108,7 +107,7 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         );
         completed_count.value = status.completed.length;
       });
-      downloader.on('download:metadata', (url: string, metadata: Metadata) => {
+      downloader.on('download:metadata', (url: string, metadata: DownloadMetadata) => {
         if (typeof options.onMetadata === 'function') {
           options.onMetadata(url, metadata);
         }

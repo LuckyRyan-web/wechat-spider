@@ -39,7 +39,7 @@ yarn docker:publish
 
 1. 用户通过微信公众平台后台扫码登录认证
 2. `apis/index.ts` 定义客户端 API 函数，调用 Nitro 代理端点
-3. 文章数据获取后经过过滤，通过 Dexie 缓存到 IndexedDB（`store/v2/db.ts`）
+3. 文章数据获取后会写入服务端 SQLite（`server/db/`），客户端界面直接读取服务端聚合数据
 4. 下载调度：`utils/download/Downloader.ts` 使用 `p-queue` 管理并发下载
 5. 导出：`utils/download/Exporter.ts` 将文章转换为目标格式（Cheerio 处理 HTML、Turndown 转 Markdown、ExcelJS 生成表格、JSZip 打包）
 
@@ -47,7 +47,7 @@ yarn docker:publish
 
 - `apis/` — 客户端 API 函数定义（getArticleList、getAccountList 等）
 - `composables/` — Vue 3 组合式函数：`useDownloader.ts`（下载调度）、`useExporter.ts`（导出逻辑）、`useBatchDownload.ts`（批量下载管理）
-- `store/v2/` — 基于 Dexie 的 IndexedDB 缓存（文章、评论、元数据、资源、HTML 内容）
+- `server/db/` — 基于 SQLite 的服务端缓存与聚合存储（文章、HTML、评论、分析、任务）
 - `utils/download/` — 核心下载/导出类：`Downloader.ts`、`Exporter.ts`、`BaseDownloader.ts`、`ProxyManager.ts`
 - `server/api/web/mp/` — 代理微信公众平台请求的 Nitro 端点
 - `server/utils/` — 服务端工具：代理请求处理、Cookie 管理、日志

@@ -1,7 +1,5 @@
 import * as cheerio from 'cheerio';
-import { getMetadataCache } from '~/store/v2/metadata';
 import { renderComments } from '~/utils/comment';
-import type { ArticleMetadata } from '~/utils/download/types';
 
 const ITEM_SHOW_TYPE = {
   图片分享: 8,
@@ -344,12 +342,13 @@ function renderMetaInfo(cgiData: any): string {
  * @param cgiData
  */
 async function renderBottomBar(cgiData: any) {
-  const metadata: ArticleMetadata = (await getMetadataCache(cgiData.link)) || {
-    readNum: 0,
-    oldLikeNum: 0,
-    commentNum: 0,
-    likeNum: 0,
-    shareNum: 0,
+  const appmsgBarData = cgiData?.user_info?.appmsg_bar_data || cgiData?.appmsg_bar_data || {};
+  const metadata = {
+    readNum: Number(appmsgBarData.read_num) || 0,
+    oldLikeNum: Number(appmsgBarData.old_like_count) || 0,
+    commentNum: Number(appmsgBarData.comment_count) || 0,
+    likeNum: Number(appmsgBarData.like_count) || 0,
+    shareNum: Number(appmsgBarData.share_count) || 0,
   };
 
   return `<div class="__bottom-bar__">

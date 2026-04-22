@@ -11,12 +11,12 @@
     placeholder="请选择公众号"
   >
     <template #label>
-      <UAvatar v-if="selected" :src="IMAGE_PROXY + selected.round_head_img" size="2xs" />
+      <UAvatar v-if="selected" :src="resolveAvatarSrc(selected.round_head_img)" size="2xs" />
       <span v-if="selected" class="max-w-30 line-clamp-1">{{ selected.nickname }}</span>
       <span v-if="selected" class="shrink-0">({{ selected.albums!.length }}个合集)</span>
     </template>
     <template #option="{ option: account }">
-      <UAvatar :src="IMAGE_PROXY + account.round_head_img" size="sm" />
+      <UAvatar :src="resolveAvatarSrc(account.round_head_img)" size="sm" />
       <div>
         <p class="text-[16px]">{{ account.nickname }}</p>
         <p class="text-gray-500 text-sm">合集数: {{ account.albums.length }}</p>
@@ -37,20 +37,28 @@
 </template>
 
 <script setup lang="ts">
+import { fetchServerArticleAccounts, fetchServerArticles, type ServerArticleAccountRow } from '~/apis/server';
 import { IMAGE_PROXY } from '~/config';
-import { getArticleCache } from '~/store/v2/article';
-import { getAllInfo, type MpAccount } from '~/store/v2/info';
 import type { AppMsgAlbumInfo } from '~/types/types';
 
-interface AccountInfo extends MpAccount {
+interface AccountInfo extends ServerArticleAccountRow {
   albums?: AppMsgAlbumInfo[];
 }
 
-// 已缓存的公众号信息
-const cachedAccountInfos: AccountInfo[] = reactive(await getAllInfo());
-cachedAccountInfos.forEach(async accountInfo => {
-  accountInfo.albums = await getAllAlbums(accountInfo.fakeid);
-});
+function resolveAvatarSrc(url?: string) {
+  if (!url) return '';
+  return /^https?:\/\//i.test(url) ? url : IMAGE_PROXY + url;
+}
+
+function parseRawArticle(rawJson: string): { appmsg_album_infos?: AppMsgAlbumInfo[] } {
+  try {
+    return JSON.parse(rawJson || '{}');
+  } catch {
+    return {};
+  }
+}
+
+const cachedAccountInfos: AccountInfo[] = reactive([]);
 const sortedAccountInfos = computed(() => {
   cachedAccountInfos.sort((a, b) => {
     if (a.albums && b.albums) {
@@ -62,12 +70,31 @@ const sortedAccountInfos = computed(() => {
   return cachedAccountInfos;
 });
 
-// 获取公众号下所有的合集数据（根据已缓存的文章数据）
+async function fetchAllServerArticlesByFakeid(fakeid: string) {
+  const rows = [];
+  const pageSize = 200;
+  let offset = 0;
+  let total = 0;
+
+  do {
+    const response = await fetchServerArticles(fakeid, pageSize, offset);
+    rows.push(...response.articles);
+    total = response.total;
+    offset += response.articles.length;
+    if (response.articles.length === 0) {
+      break;
+    }
+  } while (offset < total);
+
+  return rows;
+}
+
+// 获取公众号下所有的合集数据（根据 SQLite 中已缓存的文章数据）
 async function getAllAlbums(fakeid: string) {
-  const articles = await getArticleCache(fakeid, Math.floor(Date.now() / 1000));
+  const articles = await fetchAllServerArticlesByFakeid(fakeid);
   const albums: AppMsgAlbumInfo[] = [];
   articles
-    .flatMap(article => article.appmsg_album_infos)
+    .flatMap(article => parseRawArticle(article.raw_json).appmsg_album_infos || [])
     .forEach(album => {
       if (!albums.some(a => a.id === album.id)) {
         albums.push(album);
@@ -76,6 +103,19 @@ async function getAllAlbums(fakeid: string) {
 
   return albums;
 }
+
+async function loadAccounts() {
+  const response = await fetchServerArticleAccounts();
+  const rows = await Promise.all(
+    response.accounts.map(async account => ({
+      ...account,
+      albums: await getAllAlbums(account.fakeid),
+    }))
+  );
+  cachedAccountInfos.splice(0, cachedAccountInfos.length, ...rows);
+}
+
+await loadAccounts();
 
 const selected = defineModel<AccountInfo | undefined>();
 </script>

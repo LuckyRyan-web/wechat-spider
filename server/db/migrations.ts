@@ -79,4 +79,29 @@ export const migrations: Migration[] = [
       )`,
     ],
   },
+  {
+    version: 2,
+    description: 'Add article comment cache tables',
+    sql: [
+      `CREATE TABLE IF NOT EXISTS article_comments (
+        url TEXT PRIMARY KEY,
+        fakeid TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        data_json TEXT NOT NULL DEFAULT '[]',
+        updated_at INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_article_comments_fakeid ON article_comments(fakeid)`,
+      `CREATE TABLE IF NOT EXISTS article_comment_replies (
+        url TEXT NOT NULL,
+        content_id TEXT NOT NULL,
+        fakeid TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        data_json TEXT NOT NULL DEFAULT '{}',
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (url, content_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_article_comment_replies_url ON article_comment_replies(url)`,
+      `CREATE INDEX IF NOT EXISTS idx_article_comment_replies_fakeid ON article_comment_replies(fakeid)`,
+    ],
+  },
 ];

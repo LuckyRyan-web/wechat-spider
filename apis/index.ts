@@ -2,8 +2,6 @@ import { request } from '#shared/utils/request';
 import { buildServerArticleRows } from '#shared/utils/server-articles';
 import { saveServerArticles } from '~/apis/server';
 import { ACCOUNT_LIST_PAGE_SIZE, ARTICLE_LIST_PAGE_SIZE } from '~/config';
-import { updateArticleCache } from '~/store/v2/article';
-import { type MpAccount, updateLastUpdateTime } from '~/store/v2/info';
 import type { CommentResponse } from '~/types/comment';
 import type { ParsedCredential } from '~/types/credential';
 import type { ParsedProfileGetMsg, ProfileGetMsgResponse } from '~/types/profile_getmsg';
@@ -16,6 +14,12 @@ import type {
   SearchBizResponse,
 } from '~/types/types';
 
+interface SyncedAccount {
+  fakeid: string;
+  nickname?: string;
+  round_head_img?: string;
+}
+
 const loginAccount = useLoginAccount();
 const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
 
@@ -27,7 +31,7 @@ const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials
  * @return [文章列表, 是否加载完毕, 文章总数]
  */
 export async function getArticleList(
-  account: MpAccount,
+  account: SyncedAccount,
   begin = 0,
   keyword = ''
 ): Promise<[AppMsgEx[], boolean, number]> {
@@ -59,20 +63,6 @@ export async function getArticleList(
         console.error('写入服务端文章缓存失败:', e);
       }
     }
-
-    // 更新缓存，注意带有关键字搜索的结果不能写入缓存
-    if (!keyword) {
-      try {
-        await updateArticleCache(account, publish_page);
-
-        if (begin === 0) {
-          await updateLastUpdateTime(account.fakeid);
-        }
-      } catch (e) {
-        console.error('写入文章缓存失败:', e);
-      }
-    }
-
     return [articles, isCompleted, publish_page.total_count];
   } else if (resp.base_resp.ret === 200003) {
     loginAccount.value = null;

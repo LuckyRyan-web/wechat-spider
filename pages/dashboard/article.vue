@@ -15,11 +15,13 @@ import { AgGridVue } from 'ag-grid-vue3';
 import { defu } from 'defu';
 import type { PreviewArticle } from '#components';
 import { type ArticleDownloadRow, mapServerArticleRowToDownloadRow } from '#shared/utils/article-download-rows';
+import { buildHtmlDownloadLabel, getArticlesMissingHtml } from '#shared/utils/crawled-article-download';
 import { durationToSeconds, formatItemShowType, formatTimeStamp } from '#shared/utils/helpers';
 import { validateHTMLContent } from '#shared/utils/html';
 import { buildServerArticleRow } from '#shared/utils/server-articles';
 import {
   fetchServerArticleAccounts,
+  fetchServerArticleHtml,
   fetchServerArticles,
   type ServerArticleAccountRow,
   saveServerArticles,
@@ -28,21 +30,26 @@ import GridAlbum from '~/components/grid/Album.vue';
 import GridArticleActions from '~/components/grid/ArticleActions.vue';
 import GridCoverTooltip from '~/components/grid/CoverTooltip.vue';
 import GridStatusBar from '~/components/grid/StatusBar.vue';
+import toastFactory from '~/composables/toast';
 import { isDev, websiteName } from '~/config';
 import { sharedGridOptions } from '~/config/shared-grid-options';
-import { getDebugCache } from '~/store/v2/debug';
-import type { Metadata } from '~/store/v2/metadata';
 import type { Preferences } from '~/types/preferences';
+import { CrawledHtmlDownloader } from '~/utils/download/CrawledHtmlDownloader';
+import { CrawledHtmlExporter } from '~/utils/download/CrawledHtmlExporter';
+import { CrawledMarkdownExporter } from '~/utils/download/CrawledMarkdownExporter';
+import { CrawledPdfExporter } from '~/utils/download/CrawledPdfExporter';
+import type { DownloaderStatus, DownloadMetadata } from '~/utils/download/types';
 import { createBooleanColumnFilterParams, createDateColumnFilterParams } from '~/utils/grid';
 
 useHead({
   title: `文章下载 | ${websiteName}`,
 });
 
-// 当前页面的数据模型。数据来源是服务端 SQLite，IndexedDB 只作为旧下载器兼容缓存存在。
+// 当前页面的数据模型。数据来源是服务端 SQLite。
 type Article = ArticleDownloadRow;
 
 let globalRowData: Article[] = [];
+const toast = toastFactory();
 
 const columnDefs = ref<ColDef[]>([
   {
@@ -425,12 +432,21 @@ const contentNotDownloadedCount = computed(() => {
   return selectedArticles.value.filter(article => !article.contentDownload).length;
 });
 
+const htmlDownloading = ref(false);
+const htmlDownloadCompleted = ref(0);
+const htmlDownloadTotal = ref(0);
+let htmlDownloader: CrawledHtmlDownloader | null = null;
+
+const htmlDownloadLabel = computed(() =>
+  buildHtmlDownloadLabel(htmlDownloading.value, htmlDownloadCompleted.value, htmlDownloadTotal.value)
+);
+
 const {
-  loading: downloadBtnLoading,
-  completed_count: downloadCompletedCount,
-  total_count: downloadTotalCount,
+  loading: legacyDownloadBtnLoading,
+  completed_count: legacyDownloadCompletedCount,
+  total_count: legacyDownloadTotalCount,
   download,
-  stop: stopDownload,
+  stop: stopLegacyDownload,
 } = useDownloader({
   onContent(url: string) {
     const article = globalRowData.find(article => article.link === url);
@@ -461,7 +477,7 @@ const {
       void persistArticleState(article);
     }
   },
-  onMetadata(url: string, metadata: Metadata) {
+  onMetadata(url: string, metadata: DownloadMetadata) {
     const article = globalRowData.find(article => article.link === url);
     if (article) {
       article.readNum = metadata.readNum;
@@ -495,23 +511,235 @@ const {
   },
 });
 
+async function downloadMissingHtml(targetArticles: Article[]) {
+  if (htmlDownloading.value) {
+    toast.info('提示', '已有 HTML 下载任务正在运行');
+    return;
+  }
+
+  const missingArticles = getArticlesMissingHtml(targetArticles);
+  if (missingArticles.length === 0) {
+    toast.info('无需下载', '选中文章都已经有 HTML 正文缓存');
+    return;
+  }
+
+  htmlDownloader = new CrawledHtmlDownloader(missingArticles);
+  htmlDownloading.value = true;
+
+  htmlDownloader.on('download:begin', () => {
+    htmlDownloadCompleted.value = 0;
+    htmlDownloadTotal.value = missingArticles.length;
+  });
+  htmlDownloader.on('download:progress', (url: string, success: boolean, status: DownloaderStatus) => {
+    htmlDownloadCompleted.value = status.completed.length;
+    htmlDownloadTotal.value = missingArticles.length;
+
+    const article = globalRowData.find(item => item.link === url);
+    if (!article) return;
+
+    if (success) {
+      article.contentDownload = true;
+      article._status = '正常';
+      article.is_deleted = false;
+      updateRow(article);
+      void persistArticleState(article);
+    }
+  });
+  htmlDownloader.on('download:deleted', (url: string) => {
+    const article = globalRowData.find(item => item.link === url);
+    if (!article) return;
+    article.is_deleted = true;
+    article._status = '已删除';
+    updateRow(article);
+    void persistArticleState(article);
+  });
+  htmlDownloader.on('download:exception', (url: string, status: string) => {
+    const article = globalRowData.find(item => item.link === url);
+    if (!article) return;
+    article._status = status;
+    updateRow(article);
+    void persistArticleState(article);
+  });
+
+  try {
+    await htmlDownloader.startDownload();
+    await loadAccounts();
+  } catch (error: any) {
+    console.error('下载文章 HTML 失败:', error);
+    toast.error('HTML 下载失败', error?.message || '下载 HTML 正文时出错');
+  } finally {
+    htmlDownloader.removeAllListeners();
+    htmlDownloader = null;
+    htmlDownloading.value = false;
+    htmlDownloadCompleted.value = 0;
+    htmlDownloadTotal.value = 0;
+  }
+}
+
+async function downloadSelectedMetadata() {
+  await download('metadata', selectedArticleUrls.value);
+}
+
+async function downloadSelectedComment() {
+  await download('comment', selectedArticleUrls.value);
+}
+
+function stopAnyDownload() {
+  htmlDownloader?.stop();
+  stopLegacyDownload();
+}
+
 const {
-  loading: exportBtnLoading,
-  phase: exportPhase,
-  completed_count: exportCompletedCount,
-  total_count: exportTotalCount,
-  exportFile,
+  loading: legacyExportBtnLoading,
+  phase: legacyExportPhase,
+  completed_count: legacyExportCompletedCount,
+  total_count: legacyExportTotalCount,
+  exportFile: legacyExportFile,
 } = useExporter();
 
-async function debug() {
-  const cache = await getDebugCache('https://mp.weixin.qq.com/s/0IEaqpJIBGykHFKqj-7xqw');
-  console.log(cache);
-  if (cache) {
-    const html = await cache.file.text();
-    console.log(html);
-    const result = validateHTMLContent(html);
-    console.log(result);
+const serverExporting = ref(false);
+const serverExportPhase = ref('导出中');
+const serverExportCompleted = ref(0);
+const serverExportTotal = ref(0);
+
+const exportBtnLoading = computed(() => legacyExportBtnLoading.value || serverExporting.value);
+const exportPhase = computed(() => (serverExporting.value ? serverExportPhase.value : legacyExportPhase.value));
+const exportCompletedCount = computed(() =>
+  serverExporting.value ? serverExportCompleted.value : legacyExportCompletedCount.value
+);
+const exportTotalCount = computed(() =>
+  serverExporting.value ? serverExportTotal.value : legacyExportTotalCount.value
+);
+
+async function exportSelectedLegacy(type: 'excel' | 'json' | 'text' | 'word') {
+  const exportPreferences = (preferences.value as unknown as Preferences).exportConfig;
+  const requiresContent =
+    type === 'text' ||
+    type === 'word' ||
+    (type === 'excel' && exportPreferences.exportExcelIncludeContent) ||
+    (type === 'json' && exportPreferences.exportJsonIncludeContent);
+
+  if (requiresContent && contentNotDownloadedCount.value > 0) {
+    toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
+    return;
   }
+
+  await legacyExportFile(type, selectedArticleUrls.value, requiresContent ? contentNotDownloadedCount.value : 0);
+}
+
+async function exportSelectedHtml() {
+  if (contentNotDownloadedCount.value > 0) {
+    toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
+    return;
+  }
+
+  const exporter = new CrawledHtmlExporter(selectedArticleUrls.value);
+  exporter.on('export:begin', () => {
+    serverExportPhase.value = '准备导出';
+    serverExportCompleted.value = 0;
+    serverExportTotal.value = 0;
+  });
+  exporter.on('export:total', (total: number) => {
+    serverExportPhase.value = '写入中';
+    serverExportCompleted.value = 0;
+    serverExportTotal.value = total;
+  });
+  exporter.on('export:progress', (completed: number) => {
+    serverExportPhase.value = '写入中';
+    serverExportCompleted.value = completed;
+    serverExportTotal.value = selectedArticleUrls.value.length;
+  });
+
+  serverExporting.value = true;
+  try {
+    const exported = await exporter.startExport();
+    if (exported) {
+      toast.success('HTML 导出完成', '已从 SQLite 正文缓存导出 HTML 文件');
+    }
+  } catch (error: any) {
+    toast.error('HTML 导出失败', error?.message || '导出 HTML 时出错');
+  } finally {
+    serverExporting.value = false;
+  }
+}
+
+async function exportSelectedMarkdown() {
+  if (contentNotDownloadedCount.value > 0) {
+    toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
+    return;
+  }
+
+  const exporter = new CrawledMarkdownExporter(selectedArticleUrls.value);
+  exporter.on('export:begin', () => {
+    serverExportPhase.value = '准备导出';
+    serverExportCompleted.value = 0;
+    serverExportTotal.value = 0;
+  });
+  exporter.on('export:total', (total: number) => {
+    serverExportPhase.value = '写入中';
+    serverExportCompleted.value = 0;
+    serverExportTotal.value = total;
+  });
+  exporter.on('export:progress', (completed: number) => {
+    serverExportPhase.value = '写入中';
+    serverExportCompleted.value = completed;
+    serverExportTotal.value = selectedArticleUrls.value.length;
+  });
+
+  serverExporting.value = true;
+  try {
+    const exported = await exporter.startExport('remote');
+    if (exported) {
+      toast.success('Markdown 导出完成', '已从 SQLite 正文缓存导出 Markdown');
+    }
+  } catch (error: any) {
+    toast.error('Markdown 导出失败', error?.message || '导出 Markdown 时出错');
+  } finally {
+    serverExporting.value = false;
+  }
+}
+
+async function exportSelectedPdf() {
+  if (contentNotDownloadedCount.value > 0) {
+    toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
+    return;
+  }
+
+  const exporter = new CrawledPdfExporter(selectedArticleUrls.value);
+  exporter.on('export:begin', () => {
+    serverExportPhase.value = '准备导出';
+    serverExportCompleted.value = 0;
+    serverExportTotal.value = 0;
+  });
+  exporter.on('export:total', (total: number) => {
+    serverExportPhase.value = '渲染中';
+    serverExportCompleted.value = 0;
+    serverExportTotal.value = total;
+  });
+  exporter.on('export:progress', (completed: number) => {
+    serverExportPhase.value = '渲染中';
+    serverExportCompleted.value = completed;
+    serverExportTotal.value = selectedArticleUrls.value.length;
+  });
+
+  serverExporting.value = true;
+  try {
+    const exported = await exporter.startExport();
+    if (exported) {
+      toast.success('PDF 导出已打开', '请在浏览器打印窗口中选择“另存为 PDF”');
+    }
+  } catch (error: any) {
+    toast.error('PDF 导出失败', error?.message || '导出 PDF 时出错');
+  } finally {
+    serverExporting.value = false;
+  }
+}
+
+async function debug() {
+  const cache = await fetchServerArticleHtml('https://mp.weixin.qq.com/s/0IEaqpJIBGykHFKqj-7xqw');
+  console.log(cache);
+  const result = validateHTMLContent(cache.html);
+  console.log(result);
 }
 
 const copied = ref(false);
@@ -568,23 +796,29 @@ function copyWechatLink() {
           </div>
         </div>
         <div class="flex items-center space-x-2">
-          <UButton v-if="downloadBtnLoading" color="black" @click="stopDownload">停止</UButton>
+          <UButton v-if="htmlDownloading || legacyDownloadBtnLoading" color="black" @click="stopAnyDownload">停止</UButton>
           <ButtonGroup
             :items="[
               { label: '文章内容', event: 'download-article-html' },
               { label: '阅读量 (需要Credential)', event: 'download-article-metadata' },
               { label: '留言内容 (需要Credential)', event: 'download-article-comment' },
             ]"
-            @download-article-html="download('html', selectedArticleUrls)"
-            @download-article-metadata="download('metadata', selectedArticleUrls)"
-            @download-article-comment="download('comment', selectedArticleUrls)"
+            @download-article-html="downloadMissingHtml(selectedArticles)"
+            @download-article-metadata="downloadSelectedMetadata"
+            @download-article-comment="downloadSelectedComment"
           >
             <UButton
-              :loading="downloadBtnLoading"
+              :loading="htmlDownloading || legacyDownloadBtnLoading"
               :disabled="!selectedAccount"
               color="white"
               class="font-mono"
-              :label="downloadBtnLoading ? `抓取中 ${downloadCompletedCount}/${downloadTotalCount}` : '抓取'"
+              :label="
+                htmlDownloading
+                  ? htmlDownloadLabel
+                  : legacyDownloadBtnLoading
+                    ? `抓取中 ${legacyDownloadCompletedCount}/${legacyDownloadTotalCount}`
+                    : '抓取'
+              "
               trailing-icon="i-heroicons-chevron-down-20-solid"
             />
           </ButtonGroup>
@@ -597,14 +831,15 @@ function copyWechatLink() {
               { label: 'Txt', event: 'export-article-text' },
               { label: 'Markdown', event: 'export-article-markdown' },
               { label: 'Word (内测中)', event: 'export-article-word' },
-              // { label: 'PDF (计划中)', event: 'export-article-pdf', disabled: true },
+              { label: 'PDF', event: 'export-article-pdf' },
             ]"
-            @export-article-excel="exportFile('excel', selectedArticleUrls)"
-            @export-article-json="exportFile('json', selectedArticleUrls)"
-            @export-article-html="exportFile('html', selectedArticleUrls, contentNotDownloadedCount)"
-            @export-article-text="exportFile('text', selectedArticleUrls, contentNotDownloadedCount)"
-            @export-article-markdown="exportFile('markdown', selectedArticleUrls, contentNotDownloadedCount)"
-            @export-article-word="exportFile('word', selectedArticleUrls, contentNotDownloadedCount)"
+            @export-article-excel="exportSelectedLegacy('excel')"
+            @export-article-json="exportSelectedLegacy('json')"
+            @export-article-html="exportSelectedHtml"
+            @export-article-text="exportSelectedLegacy('text')"
+            @export-article-markdown="exportSelectedMarkdown"
+            @export-article-word="exportSelectedLegacy('word')"
+            @export-article-pdf="exportSelectedPdf"
           >
             <UButton
               :loading="exportBtnLoading"

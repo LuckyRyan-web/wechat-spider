@@ -3,11 +3,12 @@ import mime from 'mime';
 import { formatTimeStamp, sleep } from '#shared/utils/helpers';
 import { request } from '#shared/utils/request';
 import { getComment } from '~/apis';
-import { getAssetCache, updateAssetCache } from '~/store/v2/assets';
 import type { DownloadableArticle } from '~/types/types';
 import type { AudioResource, VideoPageInfo } from '~/types/video';
 import * as pool from '~/utils/pool';
 import { extractCommentId } from './comment';
+
+const inMemoryAssetCache = new Map<string, Blob>();
 
 /**
  * 使用代理下载资源
@@ -720,13 +721,13 @@ export async function packHTMLAssets(fakeid: string, html: string, title: string
     let stylesheetFile: Blob | null;
 
     // 检查缓存
-    const cachedAsset = await getAssetCache(url);
+    const cachedAsset = inMemoryAssetCache.get(url);
     if (cachedAsset) {
-      stylesheetFile = cachedAsset.file;
+      stylesheetFile = cachedAsset;
     } else {
       const stylesheet = await request<string>(url, { retry: 1, retryDelay: 2000 });
       stylesheetFile = new Blob([stylesheet], { type: 'text/css' });
-      await updateAssetCache({ url: url, file: stylesheetFile, fakeid: fakeid });
+      inMemoryAssetCache.set(url, stylesheetFile);
     }
 
     const uuid = new Date().getTime() + Math.random().toString();
@@ -839,12 +840,12 @@ export async function packHTMLAssets(fakeid: string, html: string, title: string
     customElementTemplate += '<script type="text/javascript" src="./assets/mp-common-mpaudio.js"></script>';
     const url = '/custom-elements/mp-common-mpaudio.js?v=2';
     let scriptFile: Blob | null;
-    const mpCommonMpAudioJsCache = await getAssetCache(url);
+    const mpCommonMpAudioJsCache = inMemoryAssetCache.get(url);
     if (mpCommonMpAudioJsCache) {
-      scriptFile = mpCommonMpAudioJsCache.file;
+      scriptFile = mpCommonMpAudioJsCache;
     } else {
       scriptFile = await request<Blob>(url, { retry: 1, retryDelay: 500 });
-      await updateAssetCache({ url: url, file: scriptFile, fakeid: fakeid });
+      inMemoryAssetCache.set(url, scriptFile);
     }
     zip.file(`assets/mp-common-mpaudio.js`, scriptFile);
   }
