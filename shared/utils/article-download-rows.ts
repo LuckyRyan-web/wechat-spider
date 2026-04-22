@@ -13,6 +13,7 @@ export interface ServerArticleListRow {
   update_time: number;
   is_deleted: number;
   has_html: number;
+  has_analysis: number;
   raw_json: string;
 }
 

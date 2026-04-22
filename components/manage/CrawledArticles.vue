@@ -23,9 +23,12 @@ import { CrawledPdfExporter } from '~/utils/download/CrawledPdfExporter';
 import type { DownloaderStatus } from '~/utils/download/types';
 
 const ALL_ACCOUNTS_VALUE = '__all__';
+const ALL_FILTER_VALUE = 'all';
 
 const accounts = ref<ServerArticleAccountRow[]>([]);
 const selectedFakeid = ref(ALL_ACCOUNTS_VALUE);
+const selectedHtmlStatus = ref(ALL_FILTER_VALUE);
+const selectedAnalysisStatus = ref(ALL_FILTER_VALUE);
 const selectedArticles = ref<ServerArticleRow[]>([]);
 const articles = ref<ServerArticleRow[]>([]);
 const total = ref(0);
@@ -62,10 +65,33 @@ const columns = [
   { key: 'title', label: '标题' },
   { key: 'create_time', label: '发布时间' },
   { key: 'has_html', label: '正文 HTML' },
+  { key: 'has_analysis', label: 'AI 分析' },
   { key: 'actions', label: '操作' },
 ];
 
+const htmlStatusOptions = [
+  { label: '全部正文', value: ALL_FILTER_VALUE },
+  { label: '有正文 HTML', value: 'has' },
+  { label: '无正文 HTML', value: 'missing' },
+];
+
+const analysisStatusOptions = [
+  { label: '全部分析', value: ALL_FILTER_VALUE },
+  { label: '已分析', value: 'analyzed' },
+  { label: '未分析', value: 'unanalyzed' },
+];
+
 const selectedQueryFakeid = computed(() => (selectedFakeid.value === ALL_ACCOUNTS_VALUE ? '' : selectedFakeid.value));
+const selectedHtmlFilter = computed(() => {
+  if (selectedHtmlStatus.value === 'has') return true;
+  if (selectedHtmlStatus.value === 'missing') return false;
+  return undefined;
+});
+const selectedAnalysisFilter = computed(() => {
+  if (selectedAnalysisStatus.value === 'analyzed') return true;
+  if (selectedAnalysisStatus.value === 'unanalyzed') return false;
+  return undefined;
+});
 const totalAccountArticles = computed(() => accounts.value.reduce((sum, account) => sum + account.article_count, 0));
 const selectedArticleLinks = computed(() => selectedArticles.value.map(article => article.link));
 const selectedMissingHtmlArticles = computed(() => getArticlesMissingHtml(selectedArticles.value));
@@ -124,7 +150,10 @@ async function loadArticles() {
   loading.value = true;
   try {
     const offset = (page.value - 1) * pageSize;
-    const res = await fetchServerArticles(selectedQueryFakeid.value, pageSize, offset);
+    const res = await fetchServerArticles(selectedQueryFakeid.value, pageSize, offset, {
+      hasHtml: selectedHtmlFilter.value,
+      hasAnalysis: selectedAnalysisFilter.value,
+    });
     articles.value = res.articles;
     total.value = res.total;
     selectedArticles.value = selectedArticles.value.filter(selected =>
@@ -472,11 +501,17 @@ const analysisLabels: Record<string, string> = {
   style: '风格',
 };
 
-watch(selectedFakeid, () => {
-  page.value = 1;
+function resetArticleList() {
   selectedArticles.value = [];
-  loadArticles();
-});
+  if (page.value === 1) {
+    loadArticles();
+    return;
+  }
+
+  page.value = 1;
+}
+
+watch([selectedFakeid, selectedHtmlStatus, selectedAnalysisStatus], resetArticleList);
 
 watch(page, () => {
   selectedArticles.value = [];
@@ -502,6 +537,22 @@ onMounted(() => {
           class="w-56"
           size="sm"
           :loading="accountsLoading"
+        />
+        <USelectMenu
+          v-model="selectedHtmlStatus"
+          :options="htmlStatusOptions"
+          value-attribute="value"
+          option-attribute="label"
+          class="w-36"
+          size="sm"
+        />
+        <USelectMenu
+          v-model="selectedAnalysisStatus"
+          :options="analysisStatusOptions"
+          value-attribute="value"
+          option-attribute="label"
+          class="w-32"
+          size="sm"
         />
         <p class="text-sm text-gray-500">
           共 {{ total }} 篇已同步文章
@@ -599,6 +650,12 @@ onMounted(() => {
             下载正文 HTML
           </UButton>
         </div>
+      </template>
+
+      <template #has_analysis-data="{ row }">
+        <UBadge :color="row.has_analysis ? 'blue' : 'gray'" variant="subtle" size="xs">
+          {{ row.has_analysis ? '已分析' : '未分析' }}
+        </UBadge>
       </template>
 
       <template #actions-data="{ row }">

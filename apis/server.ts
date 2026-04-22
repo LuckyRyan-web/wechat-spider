@@ -14,7 +14,13 @@ export interface ServerArticleRow {
   update_time: number;
   is_deleted: number;
   has_html: number;
+  has_analysis: number;
   raw_json: string;
+}
+
+export interface ServerArticleFilters {
+  hasHtml?: boolean;
+  hasAnalysis?: boolean;
 }
 
 export interface ServerArticlesResponse {
@@ -149,10 +155,17 @@ function getFallbackFakeid(url: string) {
 /**
  * 从服务端 SQLite 读取文章列表
  */
-export async function fetchServerArticles(fakeid = '', limit = 100, offset = 0): Promise<ServerArticlesResponse> {
+export async function fetchServerArticles(
+  fakeid = '',
+  limit = 100,
+  offset = 0,
+  filters: ServerArticleFilters = {}
+): Promise<ServerArticlesResponse> {
   return $fetch<ServerArticlesResponse>('/api/articles', {
     query: {
       ...(fakeid ? { fakeid } : {}),
+      ...(filters.hasHtml !== undefined ? { has_html: Number(filters.hasHtml) } : {}),
+      ...(filters.hasAnalysis !== undefined ? { has_analysis: Number(filters.hasAnalysis) } : {}),
       limit,
       offset,
     },

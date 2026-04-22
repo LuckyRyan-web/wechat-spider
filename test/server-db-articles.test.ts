@@ -252,6 +252,50 @@ test('article list queries use downloaded HTML metadata when article row still h
   }
 });
 
+test('article list queries expose analysis status and apply html and analysis filters', async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'wechat-article-exporter-'));
+  const dbPath = join(tempDir, 'db.sqlite');
+  let closeDb: (() => void) | undefined;
+
+  try {
+    const modules = await loadDbModules(dbPath);
+    closeDb = modules.closeDb;
+    const { upsertArticles, getAllArticles, getArticlesByFakeid, getAllArticleCount, getArticleCount, getDb } = modules;
+
+    const analyzedWithHtml = createArticle('fakeid-1', 'aid-1', 1710000000);
+    const htmlOnly = createArticle('fakeid-1', 'aid-2', 1710000100);
+    const missingEverything = createArticle('fakeid-1', 'aid-3', 1710000200);
+    upsertArticles([analyzedWithHtml, htmlOnly, missingEverything]);
+    insertArticleHtml(getDb, analyzedWithHtml.link, analyzedWithHtml.fakeid, analyzedWithHtml.title);
+    insertArticleHtml(getDb, htmlOnly.link, htmlOnly.fakeid, htmlOnly.title);
+    insertArticleAnalysis(getDb, analyzedWithHtml.link, 'summary');
+
+    assert.deepEqual(
+      getAllArticles(100, 0, { hasHtml: true }).map(article => article.link),
+      [htmlOnly.link, analyzedWithHtml.link]
+    );
+    assert.deepEqual(
+      getAllArticles(100, 0, { hasHtml: false }).map(article => article.link),
+      [missingEverything.link]
+    );
+    assert.deepEqual(
+      getArticlesByFakeid('fakeid-1', 100, 0, { hasAnalysis: true }).map(article => article.link),
+      [analyzedWithHtml.link]
+    );
+    assert.deepEqual(
+      getArticlesByFakeid('fakeid-1', 100, 0, { hasHtml: true, hasAnalysis: false }).map(article => article.link),
+      [htmlOnly.link]
+    );
+    assert.equal(getAllArticleCount({ hasHtml: true }), 2);
+    assert.equal(getArticleCount('fakeid-1', { hasAnalysis: false }), 2);
+    assert.equal(getAllArticles(100, 0, { hasAnalysis: true })[0].has_analysis, 1);
+    assert.equal(getAllArticles(100, 0, { hasAnalysis: false })[0].has_analysis, 0);
+  } finally {
+    closeDb?.();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test('deleteArticlesWithRelatedData removes article, html, and analysis for a single link', async () => {
   const tempDir = mkdtempSync(join(tmpdir(), 'wechat-article-exporter-'));
   const dbPath = join(tempDir, 'db.sqlite');

@@ -15,6 +15,7 @@ test('mapServerArticleRowToDownloadRow derives contentDownload only from sqlite 
     update_time: 1710000100,
     is_deleted: 0,
     has_html: 0,
+    has_analysis: 0,
     raw_json: JSON.stringify({
       title: '旧本地标题',
       contentDownload: true,
@@ -46,6 +47,7 @@ test('mapServerArticleRowToDownloadRow preserves full article fields from raw_js
     update_time: 1710000100,
     is_deleted: 1,
     has_html: 1,
+    has_analysis: 1,
     raw_json: JSON.stringify({
       album_id: 'album',
       appmsg_album_infos: [{ id: 'album-1', album_id: 1, tagSource: 1, title: '合集' }],

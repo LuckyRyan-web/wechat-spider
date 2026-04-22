@@ -4,6 +4,9 @@ import { getDb } from './index.ts';
 const SINGLE_ARTICLE_FAKEID = 'SINGLE_ARTICLE_FAKEID';
 const EFFECTIVE_FAKEID_SQL = `CASE WHEN a.fakeid = '${SINGLE_ARTICLE_FAKEID}' AND NULLIF(h.fakeid, '') IS NOT NULL THEN h.fakeid ELSE a.fakeid END`;
 const EFFECTIVE_TITLE_SQL = `COALESCE(NULLIF(NULLIF(a.title, ''), '未命名文章'), NULLIF(h.title, ''), a.title)`;
+const HAS_HTML_SQL = 'CASE WHEN h.url IS NOT NULL THEN 1 ELSE 0 END AS has_html';
+const HAS_ANALYSIS_EXISTS_SQL = 'EXISTS (SELECT 1 FROM article_analysis aa WHERE aa.url = a.link)';
+const HAS_ANALYSIS_SQL = `CASE WHEN ${HAS_ANALYSIS_EXISTS_SQL} THEN 1 ELSE 0 END AS has_analysis`;
 
 export interface ArticleRow {
   id: string;
@@ -21,6 +24,12 @@ export interface ArticleRow {
 
 export interface SingleArticleListRow extends ArticleRow {
   has_html: number;
+  has_analysis: number;
+}
+
+export interface ArticleListFilters {
+  hasHtml?: boolean;
+  hasAnalysis?: boolean;
 }
 
 export interface ArticleAccountSummaryRow {
@@ -114,6 +123,18 @@ function extractAccountAvatarFromHtml(html?: string | null): string {
   return '';
 }
 
+function buildArticleListWhere(clauses: string[] = [], filters: ArticleListFilters = {}): string {
+  if (filters.hasHtml !== undefined) {
+    clauses.push(filters.hasHtml ? 'h.url IS NOT NULL' : 'h.url IS NULL');
+  }
+
+  if (filters.hasAnalysis !== undefined) {
+    clauses.push(filters.hasAnalysis ? HAS_ANALYSIS_EXISTS_SQL : `NOT ${HAS_ANALYSIS_EXISTS_SQL}`);
+  }
+
+  return clauses.length ? `WHERE ${clauses.join('\n       AND ')}` : '';
+}
+
 /**
  * Upsert a single article. Returns true if a new row was inserted.
  */
@@ -174,8 +195,15 @@ export function upsertArticles(articles: ArticleRow[]): number {
  * Get articles for a specific account, ordered by create_time desc.
  * Includes has_html flag indicating whether HTML content has been fetched.
  */
-export function getArticlesByFakeid(fakeid: string, limit = 100, offset = 0): SingleArticleListRow[] {
+export function getArticlesByFakeid(
+  fakeid: string,
+  limit = 100,
+  offset = 0,
+  filters: ArticleListFilters = {}
+): SingleArticleListRow[] {
   const db = getDb();
+  const whereSql = buildArticleListWhere([`${EFFECTIVE_FAKEID_SQL} = ?`], filters);
+
   return db
     .prepare(
       `SELECT a.id,
@@ -189,10 +217,11 @@ export function getArticlesByFakeid(fakeid: string, limit = 100, offset = 0): Si
               a.update_time,
               a.is_deleted,
               a.raw_json,
-              CASE WHEN h.url IS NOT NULL THEN 1 ELSE 0 END AS has_html
+              ${HAS_HTML_SQL},
+              ${HAS_ANALYSIS_SQL}
        FROM articles a
        LEFT JOIN article_html h ON a.link = h.url
-       WHERE ${EFFECTIVE_FAKEID_SQL} = ?
+       ${whereSql}
        ORDER BY a.create_time DESC LIMIT ? OFFSET ?`
     )
     .all(fakeid, limit, offset) as SingleArticleListRow[];
@@ -224,7 +253,8 @@ export function getArticleListRowByLink(link: string): SingleArticleListRow | un
               a.update_time,
               a.is_deleted,
               a.raw_json,
-              CASE WHEN h.url IS NOT NULL THEN 1 ELSE 0 END AS has_html
+              ${HAS_HTML_SQL},
+              ${HAS_ANALYSIS_SQL}
        FROM articles a
        LEFT JOIN article_html h ON a.link = h.url
        WHERE a.link = ?
@@ -236,14 +266,15 @@ export function getArticleListRowByLink(link: string): SingleArticleListRow | un
 /**
  * Get total article count for an account.
  */
-export function getArticleCount(fakeid: string): number {
+export function getArticleCount(fakeid: string, filters: ArticleListFilters = {}): number {
   const db = getDb();
+  const whereSql = buildArticleListWhere([`${EFFECTIVE_FAKEID_SQL} = ?`], filters);
   const row = db
     .prepare(
       `SELECT COUNT(*) as count
        FROM articles a
        LEFT JOIN article_html h ON a.link = h.url
-       WHERE ${EFFECTIVE_FAKEID_SQL} = ?`
+       ${whereSql}`
     )
     .get(fakeid) as { count: number };
   return row.count;
@@ -277,8 +308,10 @@ export function markArticleDeleted(link: string, isDeleted = true): void {
  * Get all articles (across all accounts), ordered by create_time desc.
  * Includes has_html flag indicating whether HTML content has been fetched.
  */
-export function getAllArticles(limit = 100, offset = 0): SingleArticleListRow[] {
+export function getAllArticles(limit = 100, offset = 0, filters: ArticleListFilters = {}): SingleArticleListRow[] {
   const db = getDb();
+  const whereSql = buildArticleListWhere([], filters);
+
   return db
     .prepare(
       `SELECT a.id,
@@ -292,9 +325,11 @@ export function getAllArticles(limit = 100, offset = 0): SingleArticleListRow[] 
               a.update_time,
               a.is_deleted,
               a.raw_json,
-              CASE WHEN h.url IS NOT NULL THEN 1 ELSE 0 END AS has_html
+              ${HAS_HTML_SQL},
+              ${HAS_ANALYSIS_SQL}
        FROM articles a
        LEFT JOIN article_html h ON a.link = h.url
+       ${whereSql}
        ORDER BY a.create_time DESC LIMIT ? OFFSET ?`
     )
     .all(limit, offset) as SingleArticleListRow[];
@@ -303,9 +338,17 @@ export function getAllArticles(limit = 100, offset = 0): SingleArticleListRow[] 
 /**
  * Get total count of all articles.
  */
-export function getAllArticleCount(): number {
+export function getAllArticleCount(filters: ArticleListFilters = {}): number {
   const db = getDb();
-  const row = db.prepare('SELECT COUNT(*) as count FROM articles').get() as { count: number };
+  const whereSql = buildArticleListWhere([], filters);
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) as count
+       FROM articles a
+       LEFT JOIN article_html h ON a.link = h.url
+       ${whereSql}`
+    )
+    .get() as { count: number };
   return row.count;
 }
 
@@ -400,7 +443,8 @@ export function getSingleArticles(limit = 100, offset = 0): SingleArticleListRow
               a.update_time,
               a.is_deleted,
               a.raw_json,
-              CASE WHEN h.url IS NOT NULL THEN 1 ELSE 0 END AS has_html
+              ${HAS_HTML_SQL},
+              ${HAS_ANALYSIS_SQL}
        FROM articles a
        LEFT JOIN article_html h ON a.link = h.url
        WHERE a.raw_json LIKE '%"_single":true%'
