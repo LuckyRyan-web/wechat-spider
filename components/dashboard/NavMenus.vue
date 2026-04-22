@@ -20,13 +20,20 @@ const items = ref<NavItem[]>([
 </script>
 
 <template>
-  <nav class="flex-1 mt-6">
-    <ul class="flex flex-col gap-2">
+  <nav class="flex h-full flex-col">
+    <div class="px-3 pb-3">
+      <p class="text-xs font-semibold uppercase tracking-[0.28em] text-slate-500">Navigation</p>
+    </div>
+
+    <ul class="flex flex-col gap-1.5">
       <li v-for="item in items" :key="item.name">
-        <NuxtLink :to="item.href" class="flex h-8 items-center gap-2 rounded-md px-2 text-sm nav-link">
-          <UIcon :name="item.icon" class="size-5 opacity-80" />
-          <p>{{ item.name }}</p>
+        <NuxtLink :to="item.href" class="nav-link">
+          <span class="nav-link__icon">
+            <UIcon :name="item.icon" class="size-5" />
+          </span>
+          <p class="flex-1">{{ item.name }}</p>
           <UBadge v-if="item.tags" v-for="tag in item.tags" color="fuchsia" variant="subtle">{{ tag }}</UBadge>
+          <UIcon name="i-lucide:chevron-right" class="nav-link__chevron size-4" />
         </NuxtLink>
       </li>
     </ul>
@@ -34,11 +41,75 @@ const items = ref<NavItem[]>([
 </template>
 
 <style scoped>
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 2.95rem;
+  padding: 0.62rem 0.9rem;
+  border-radius: 1rem;
+  color: #cbd5e1;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.nav-link__icon {
+  display: flex;
+  height: 2.05rem;
+  width: 2.05rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  transition: background-color 180ms ease;
+}
+
+.nav-link__chevron {
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
 .nav-link.router-link-active {
-  @apply text-slate-12 dark:text-slate-200 bg-slate-3 dark:bg-slate-800 font-bold;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(59, 130, 246, 0.12));
+  color: #f8fafc;
+  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.12);
+  font-weight: 700;
+}
+
+.nav-link.router-link-active .nav-link__icon {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.nav-link.router-link-active .nav-link__chevron {
+  opacity: 1;
+  transform: translateX(0);
 }
 
 .nav-link:not(.router-link-active) {
-  @apply text-slate-11 dark:text-slate-200 hover:bg-slate-4 dark:hover:bg-slate-800 hover:text-slate-12;
+  color: #cbd5e1;
+}
+
+.nav-link:not(.router-link-active):hover {
+  transform: translateX(2px);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f8fafc;
+}
+
+.nav-link:not(.router-link-active):hover .nav-link__icon,
+.nav-link:not(.router-link-active):focus-visible .nav-link__icon {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.nav-link:hover .nav-link__chevron,
+.nav-link:focus-visible .nav-link__chevron {
+  opacity: 1;
+  transform: translateX(0);
 }
 </style>

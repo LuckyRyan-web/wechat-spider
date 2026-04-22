@@ -27,7 +27,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <p class="text-sm">
-    本地数据库占用约为 <span class="text-rose-500">{{ usage }}</span>
+  <p class="text-sm text-slate-400">
+    本地数据库占用约为 <span class="font-semibold text-white">{{ usage }}</span>
   </p>
 </template>

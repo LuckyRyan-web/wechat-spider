@@ -101,14 +101,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <footer class="flex flex-col space-y-2 pt-3 border-t dark:border-slate-600">
+  <footer class="flex flex-col gap-2 rounded-[22px] border border-white/10 bg-white/5 p-3">
     <div v-if="loginAccount" class="space-y-3">
-      <div class="flex items-center space-x-2">
+      <div class="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3">
         <img
           v-if="loginAccount.avatar"
           :src="IMAGE_PROXY + loginAccount.avatar"
           alt=""
-          class="rounded-full size-10 ring-1 ring-gray-300"
+          class="size-10 rounded-full ring-2 ring-sky-400/30"
         />
         <UTooltip
           v-if="loginAccount.nickname"
@@ -118,25 +118,37 @@ onUnmounted(() => {
           <template #text>
             <span>{{ loginAccount.nickname }}</span>
           </template>
-          <span class="whitespace-nowrap text-ellipsis overflow-hidden">{{ loginAccount.nickname }}</span>
+          <span class="overflow-hidden text-ellipsis whitespace-nowrap font-medium text-slate-100">
+            {{ loginAccount.nickname }}
+          </span>
         </UTooltip>
 
         <UButton
           icon="i-heroicons-arrow-left-start-on-rectangle-16-solid"
           :loading="logoutBtnLoading"
-          class="bg-slate-10 hover:bg-rose-500 disabled:bg-rose-500"
+          class="rounded-full bg-white/10 text-white hover:bg-rose-500 disabled:bg-rose-500"
           @click="logout"
           >退出
         </UButton>
       </div>
-      <div class="text-sm">
-        <span>登录信息过期时间还剩: </span>
-        <span class="font-mono" :class="warning ? 'text-rose-500' : 'text-green-500'">{{ distance }}</span>
+
+      <div class="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm">
+        <span class="text-slate-400">登录信息剩余</span>
+        <span class="font-mono font-semibold" :class="warning ? 'text-rose-400' : 'text-emerald-300'">
+          {{ distance }}
+        </span>
       </div>
     </div>
-    <div v-else>
-      <UButton color="gray" variant="solid" @click="login">登录公众号</UButton>
+
+    <div v-else class="space-y-2">
+      <p class="text-xs font-semibold uppercase tracking-[0.28em] text-slate-500">Session</p>
+      <UButton color="white" variant="solid" class="w-full justify-center rounded-full text-slate-950" @click="login">
+        登录公众号
+      </UButton>
     </div>
-    <StorageUsage />
+
+    <div class="rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5">
+      <StorageUsage />
+    </div>
   </footer>
 </template>

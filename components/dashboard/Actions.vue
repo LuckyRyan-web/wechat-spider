@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { ChipColor } from '#ui/types';
 import CredentialsDialog, { type CredentialState } from '~/components/global/CredentialsDialog.vue';
 import QQGroupModal from '~/components/modal/QQGroup.vue';
 import { docsWebSite } from '~/config';
@@ -11,19 +10,6 @@ const modal = useModal();
 const credentialsDialogOpen = ref(false);
 const credentialState = ref<CredentialState>('inactive');
 const credentialPendingCount = ref(0);
-const credentialColor: ComputedRef<ChipColor> = computed<ChipColor>(() => {
-  switch (credentialState.value) {
-    case 'active':
-      return 'green';
-    case 'inactive':
-      return 'gray';
-    case 'warning':
-      return 'amber';
-    default:
-      return 'gray';
-  }
-});
-
 const credentialBadgeText = computed(() => {
   const count = credentialPendingCount.value;
   if (count <= 0) return '';
@@ -33,49 +19,66 @@ const isCredentialActive = computed(() => credentialState.value === 'active');
 </script>
 
 <template>
-  <ul class="hidden md:flex items-center gap-5">
-    <!-- 通知 -->
-    <!--    <li>-->
-    <!--      <UTooltip text="通知">-->
-    <!--        <UChip text="3" size="2xl" color="amber">-->
-    <!--          <UIcon name="i-lucide:bell" class="action-icon" />-->
-    <!--        </UChip>-->
-    <!--      </UTooltip>-->
-    <!--    </li>-->
-
-    <!-- Credential -->
+  <ul class="hidden items-center gap-3 md:flex">
     <li>
       <CredentialsDialog v-model:open="credentialsDialogOpen" v-model:state="credentialState"
         @update:pending-count="credentialPendingCount = $event" />
-      <UTooltip text="抓取 Credentials">
-        <div class="relative">
-          <UIcon @click="credentialsDialogOpen = true" name="i-lucide:dog" :class="[
-            'size-7 cursor-pointer transition-colors',
-            { 'text-zinc-400 hover:text-blue-500': !isCredentialActive },
-            { 'text-green-500 hover:text-green-600': isCredentialActive },
-          ]" />
-          <span v-if="credentialBadgeText"
-            class="absolute -top-1 -right-1 text-[10px] leading-none rounded-full bg-rose-500 text-white px-1.5 py-0.5 min-w-[16px] text-center">
+      <UTooltip :text="isCredentialActive ? 'Credentials 已激活' : '抓取 Credentials'">
+        <button
+          class="action-pill"
+          :class="isCredentialActive ? 'action-pill--active' : ''"
+          @click="credentialsDialogOpen = true"
+        >
+          <UIcon name="i-lucide:dog" class="size-5" />
+          <span class="text-sm font-medium">{{ isCredentialActive ? 'Credentials 已连接' : '抓取 Credentials' }}</span>
+          <span
+            v-if="credentialBadgeText"
+            class="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white"
+          >
             {{ credentialBadgeText }}
           </span>
-        </div>
+        </button>
       </UTooltip>
     </li>
 
-    <!-- 文档 -->
     <li>
       <UTooltip text="文档">
-        <UIcon name="i-lucide:book-open" @click="gotoLink(docsWebSite)"
-          class="size-7 text-zinc-400 hover:text-blue-500 cursor-pointer transition-colors" />
+        <button class="action-pill" @click="gotoLink(docsWebSite)">
+          <UIcon name="i-lucide:book-open" class="size-5" />
+          <span class="text-sm font-medium">开发文档</span>
+        </button>
       </UTooltip>
     </li>
-
-    <!-- GitHub -->
-    <!-- <li>
-      <UTooltip text="GitHub">
-        <UIcon @click="gotoLink('https://github.com/wechat-article/wechat-article-exporter')" name="i-lucide:github"
-          class="size-7 text-zinc-400 hover:text-blue-500 cursor-pointer transition-colors" />
-      </UTooltip>
-    </li> -->
   </ul>
 </template>
+
+<style scoped>
+.action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  padding: 0.7rem 1rem;
+  color: #475569;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.action-pill:hover {
+  transform: translateY(-1px);
+  border-color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+}
+
+.action-pill--active {
+  border-color: rgba(14, 165, 233, 0.25);
+  background: rgba(224, 242, 254, 0.9);
+  color: #0369a1;
+}
+</style>

@@ -66,15 +66,24 @@ export const sharedGridOptions: GridOptions = {
     selectAll: 'filtered',
   },
   theme: themeQuartz.withParams({
-    borderColor: '#e5e7eb',
+    accentColor: '#0ea5e9',
+    backgroundColor: '#ffffff',
+    borderColor: '#d9e2ec',
+    browserColorScheme: 'light',
+    chromeBackgroundColor: '#f8fafc',
     rowBorder: true,
     columnBorder: true,
+    foregroundColor: '#0f172a',
+    headerBackgroundColor: '#f8fafc',
+    headerTextColor: '#334155',
     headerFontWeight: 700,
-    oddRowBackgroundColor: '#00005506',
+    oddRowBackgroundColor: '#f8fbff',
+    rowHoverColor: '#eef6ff',
+    selectedRowBackgroundColor: '#e0f2fe',
     sidePanelBorder: true,
-    fontFamily: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "WenQuanYi Micro Hei", system-ui, sans-serif', // 优先使用常见中文字体
-    headerFontFamily: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif', // 表头也同步优化（可选）
-    fontSize: 14, // 默认通常是 13-14px，可适当增大到 15 或 16，让文字更舒展
-    // cellHorizontalPadding: 36, // 默认约 12px，增大可给单元格文字更多水平空间，缓解密集感
+    wrapperBorderRadius: 24,
+    fontFamily: '"Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif',
+    headerFontFamily: '"Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif',
+    fontSize: 14,
   }),
 };

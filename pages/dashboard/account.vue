@@ -51,7 +51,7 @@ interface ManagedAccountRow {
   last_update_time?: number;
 }
 
-function mapServerAccountSummaryToRow(account: ServerArticleAccountRow): ManagedAccountRow {
+function mapServerAccountSummaryToRow (account: ServerArticleAccountRow): ManagedAccountRow {
   return {
     fakeid: account.fakeid,
     completed: true,
@@ -66,7 +66,7 @@ function mapServerAccountSummaryToRow(account: ServerArticleAccountRow): Managed
   };
 }
 
-function createManagedAccountRow(
+function createManagedAccountRow (
   account: Pick<ManagedAccountRow, 'fakeid' | 'nickname' | 'round_head_img'>
 ): ManagedAccountRow {
   const timestamp = Math.round(Date.now() / 1000);
@@ -104,12 +104,12 @@ accountEventBus.on(event => {
 const searchAccountDialogRef = ref<typeof GlobalSearchAccountDialog | null>(null);
 
 const addBtnLoading = ref(false);
-function addAccount() {
+function addAccount () {
   if (!checkLogin()) return;
 
   searchAccountDialogRef.value!.open();
 }
-function upsertManagedAccountRow(account: Pick<ManagedAccountRow, 'fakeid' | 'nickname' | 'round_head_img'>) {
+function upsertManagedAccountRow (account: Pick<ManagedAccountRow, 'fakeid' | 'nickname' | 'round_head_img'>) {
   const existing = globalRowData.find(row => row.fakeid === account.fakeid);
   if (existing) {
     existing.nickname = account.nickname;
@@ -124,7 +124,7 @@ function upsertManagedAccountRow(account: Pick<ManagedAccountRow, 'fakeid' | 'ni
   return row;
 }
 
-async function onSelectAccount(account: AccountInfo) {
+async function onSelectAccount (account: AccountInfo) {
   addBtnLoading.value = true;
   try {
     const row = upsertManagedAccountRow({
@@ -152,19 +152,19 @@ const syncingRowId = ref<string | null>(null);
 
 const syncTimer = ref<number | null>(null);
 
-async function updateRow(fakeid: string, overrides: Partial<ManagedAccountRow> = {}) {
+async function updateRow (fakeid: string, overrides: Partial<ManagedAccountRow> = {}) {
   const summaries = await fetchServerArticleAccounts();
   const summary = summaries.accounts.find(item => item.fakeid === fakeid);
   const rowNode = gridApi.value?.getRowNode(fakeid);
   const nextRow = summary
     ? {
-        ...mapServerAccountSummaryToRow(summary),
-        ...overrides,
-      }
+      ...mapServerAccountSummaryToRow(summary),
+      ...overrides,
+    }
     : {
-        ...createManagedAccountRow({ fakeid }),
-        ...overrides,
-      };
+      ...createManagedAccountRow({ fakeid }),
+      ...overrides,
+    };
 
   if (rowNode) {
     rowNode.updateData(nextRow);
@@ -179,7 +179,7 @@ async function updateRow(fakeid: string, overrides: Partial<ManagedAccountRow> =
   }
 }
 
-async function _load(account: ManagedAccountRow, begin: number, loadMore: boolean, promise: PromiseInstance) {
+async function _load (account: ManagedAccountRow, begin: number, loadMore: boolean, promise: PromiseInstance) {
   if (isCanceled.value) {
     isCanceled.value = false; // 这里需要将状态复位
     promise.reject(new Error('已取消同步'));
@@ -245,7 +245,7 @@ async function _load(account: ManagedAccountRow, begin: number, loadMore: boolea
 }
 
 // 同步指定公众号
-async function loadAccountArticle(account: ManagedAccountRow, loadMore = true) {
+async function loadAccountArticle (account: ManagedAccountRow, loadMore = true) {
   return new Promise((resolve, reject) => {
     const promise: PromiseInstance = { resolve, reject };
 
@@ -262,7 +262,7 @@ async function loadAccountArticle(account: ManagedAccountRow, loadMore = true) {
 }
 
 // 同步所有公众号
-async function loadSelectedAccountArticle() {
+async function loadSelectedAccountArticle () {
   if (!checkLogin()) return;
 
   isCanceled.value = false;
@@ -280,7 +280,7 @@ async function loadSelectedAccountArticle() {
 
 let globalRowData: ManagedAccountRow[] = [];
 
-function resolveAvatarSrc(url?: string) {
+function resolveAvatarSrc (url?: string) {
   if (!url) return '';
   return /^https?:\/\//i.test(url) ? url : IMAGE_PROXY + url;
 }
@@ -445,24 +445,24 @@ const gridOptions: GridOptions = defu(
 );
 
 const gridApi = shallowRef<GridApi | null>(null);
-function onGridReady(params: GridReadyEvent) {
+function onGridReady (params: GridReadyEvent) {
   gridApi.value = params.api;
 
   restoreColumnState();
   refresh();
 }
 
-function onColumnStateChange() {
+function onColumnStateChange () {
   if (gridApi.value) {
     saveColumnState();
   }
 }
-function saveColumnState() {
+function saveColumnState () {
   const state = gridApi.value?.getColumnState();
   localStorage.setItem('agGridColumnState-account', JSON.stringify(state));
 }
 
-function restoreColumnState() {
+function restoreColumnState () {
   const stateStr = localStorage.getItem('agGridColumnState-account');
   if (stateStr) {
     const state = JSON.parse(stateStr);
@@ -473,7 +473,7 @@ function restoreColumnState() {
   }
 }
 
-async function refresh() {
+async function refresh () {
   const response = await fetchServerArticleAccounts();
   globalRowData = response.accounts.map(mapServerAccountSummaryToRow);
   gridApi.value?.setGridOption('rowData', globalRowData);
@@ -481,10 +481,10 @@ async function refresh() {
 
 // 当前是否有选中的行
 const hasSelectedRows = ref(false);
-function onSelectionChanged(evt: SelectionChangedEvent) {
+function onSelectionChanged (evt: SelectionChangedEvent) {
   hasSelectedRows.value = (evt.selectedNodes?.map(node => node.data) || []).length > 0;
 }
-function getSelectedRows() {
+function getSelectedRows () {
   const rows: ManagedAccountRow[] = [];
   gridApi.value?.forEachNodeAfterFilterAndSort(node => {
     if (node.isSelected()) {
@@ -495,13 +495,13 @@ function getSelectedRows() {
 }
 
 // 删除所选的公众号数据
-function deleteSelectedAccounts() {
+function deleteSelectedAccounts () {
   const rows = getSelectedRows();
   const ids = rows.map(info => info.fakeid);
   modal.open(ConfirmModal, {
     title: '确定要删除所选公众号的数据吗？',
     description: '删除之后，该公众号在 SQLite 中的文章、HTML 正文缓存和 AI 分析结果都将被清空。',
-    async onConfirm() {
+    async onConfirm () {
       try {
         isDeleting.value = true;
         for (const fakeid of ids) {
@@ -520,10 +520,10 @@ function deleteSelectedAccounts() {
 // 导入公众号
 const fileRef = ref<HTMLInputElement | null>(null);
 const importBtnLoading = ref(false);
-function importAccount() {
+function importAccount () {
   fileRef.value!.click();
 }
-async function handleFileChange(evt: Event) {
+async function handleFileChange (evt: Event) {
   const files = (evt.target as HTMLInputElement).files;
   if (files && files.length > 0) {
     const file = files[0];
@@ -562,7 +562,7 @@ async function handleFileChange(evt: Event) {
 
 // 导出公众号
 const exportBtnLoading = ref(false);
-function exportAccount() {
+function exportAccount () {
   exportBtnLoading.value = true;
   try {
     const rows = getSelectedRows();
@@ -586,66 +586,75 @@ const { getActualDateRange } = useSyncDeadline();
 </script>
 
 <template>
-  <div class="h-full">
+  <div class="h-full p-3">
     <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">公众号管理</h1>
+      <h1 class="font-bold text-slate-950">公众号管理</h1>
     </Teleport>
 
-    <div class="flex flex-col h-full divide-y divide-gray-200">
-      <!-- 顶部操作区 -->
-      <header class="flex items-stretch gap-3 px-3 py-3">
-        <UButton icon="i-lucide:user-plus" color="blue" :disabled="isDeleting || addBtnLoading" @click="addAccount">
-          {{ addBtnLoading ? '添加中...' : '添加' }}
-        </UButton>
-        <UButton icon="i-lucide:arrow-down-to-line" color="blue" :loading="importBtnLoading" @click="importAccount">
-          批量导入
-          <input ref="fileRef" type="file" accept=".json" class="hidden" @change="handleFileChange" />
-        </UButton>
-        <UButton
-          icon="i-lucide:arrow-up-from-line"
-          color="blue"
-          :loading="exportBtnLoading"
-          :disabled="!hasSelectedRows"
-          @click="exportAccount"
-        >
-          批量导出
-        </UButton>
-        <UButton
-          color="rose"
-          icon="i-lucide:user-minus"
-          class="disabled:opacity-35"
-          :loading="isDeleting"
-          :disabled="!hasSelectedRows"
-          @click="deleteSelectedAccounts"
-          >删除</UButton
-        >
-        <UButton
-          color="black"
-          icon="i-heroicons:arrow-path-rounded-square-20-solid"
-          class="disabled:opacity-35"
-          :loading="isSyncing"
-          :disabled="isDeleting || !hasSelectedRows"
-          @click="loadSelectedAccountArticle"
-          >同步</UButton
-        >
-        <div class="hidden xl:flex flex-1 justify-end">
-          <span class="self-end text-sm text-blue-500 font-medium">同步范围: {{ getActualDateRange() }}</span>
+    <div class="flex h-full flex-col gap-4">
+      <section
+        class="rounded-[28px] border border-slate-200/80 bg-white/85 p-4 shadow-[0_18px_45px_rgba(15,23,42,0.06)]">
+        <div class="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
+          <div class="flex flex-wrap gap-2 xl:justify-end">
+            <span
+              class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
+              批量导入 / 导出
+            </span>
+            <span
+              class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
+              多账号同步
+            </span>
+            <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700">
+              同步范围: {{ getActualDateRange() }}
+            </span>
+          </div>
         </div>
-      </header>
 
-      <!-- 数据表格 -->
-      <ag-grid-vue
-        style="width: 100%; height: 100%"
-        :rowData="globalRowData"
-        :columnDefs="columnDefs"
-        :gridOptions="gridOptions"
-        @grid-ready="onGridReady"
-        @selection-changed="onSelectionChanged"
-        @column-moved="onColumnStateChange"
-        @column-visible="onColumnStateChange"
-        @column-pinned="onColumnStateChange"
-        @column-resized="onColumnStateChange"
-      ></ag-grid-vue>
+        <header class="mt-6 flex flex-wrap items-stretch gap-3">
+          <UButton icon="i-lucide:user-plus" color="black" class="rounded-2xl px-5 shadow-sm"
+            :disabled="isDeleting || addBtnLoading" @click="addAccount">
+            {{ addBtnLoading ? '添加中...' : '添加' }}
+          </UButton>
+          <UButton icon="i-lucide:arrow-down-to-line" color="white"
+            class="rounded-2xl border border-slate-200 px-5 text-slate-700 shadow-sm" :loading="importBtnLoading"
+            @click="importAccount">
+            批量导入
+            <input ref="fileRef" type="file" accept=".json" class="hidden" @change="handleFileChange" />
+          </UButton>
+          <UButton icon="i-lucide:arrow-up-from-line" color="white"
+            class="rounded-2xl border border-slate-200 px-5 text-slate-700 shadow-sm" :loading="exportBtnLoading"
+            :disabled="!hasSelectedRows" @click="exportAccount">
+            批量导出
+          </UButton>
+          <UButton color="rose" icon="i-lucide:user-minus" class="rounded-2xl disabled:opacity-35" :loading="isDeleting"
+            :disabled="!hasSelectedRows" @click="deleteSelectedAccounts">删除</UButton>
+          <UButton color="black" icon="i-heroicons:arrow-path-rounded-square-20-solid"
+            class="rounded-2xl disabled:opacity-35" :loading="isSyncing" :disabled="isDeleting || !hasSelectedRows"
+            @click="loadSelectedAccountArticle">同步</UButton>
+        </header>
+      </section>
+
+      <section
+        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-slate-200/80 bg-white/95 shadow-[0_18px_45px_rgba(15,23,42,0.05)]">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 px-4 py-4">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">Account Inventory</p>
+            <h3 class="mt-2 text-lg font-semibold text-slate-950">已接入账号与同步状态</h3>
+          </div>
+          <div
+            class="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600 xl:inline-flex">
+            <UIcon name="i-lucide:calendar-range" class="size-4 text-sky-600" />
+            <span>同步范围: {{ getActualDateRange() }}</span>
+          </div>
+        </div>
+
+        <div class="min-h-0 flex-1">
+          <ag-grid-vue style="width: 100%; height: 100%" :rowData="globalRowData" :columnDefs="columnDefs"
+            :gridOptions="gridOptions" @grid-ready="onGridReady" @selection-changed="onSelectionChanged"
+            @column-moved="onColumnStateChange" @column-visible="onColumnStateChange"
+            @column-pinned="onColumnStateChange" @column-resized="onColumnStateChange"></ag-grid-vue>
+        </div>
+      </section>
     </div>
 
     <!-- 添加公众号弹框 -->
