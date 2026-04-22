@@ -13,6 +13,7 @@ import {
   fetchServerArticles,
   type ServerArticleAccountRow,
   type ServerArticleRow,
+  triggerAiAnalysis,
 } from '~/apis/server';
 import HtmlRenderer from '~/components/preview/HtmlRenderer.vue';
 import toastFactory from '~/composables/toast';
@@ -59,6 +60,8 @@ const analysisOpen = ref(false);
 const analysisResults = ref<AiAnalysisResult[]>([]);
 const analysisTitle = ref('');
 const analysisLoading = ref(false);
+const analysisUrl = ref('');
+const analysisTriggering = ref(false);
 
 const columns = [
   { key: 'select' },
@@ -200,6 +203,7 @@ function normalizeRawWechatHtmlForPreview(html: string) {
 
 async function viewAnalysis(row: ServerArticleRow) {
   analysisTitle.value = row.title;
+  analysisUrl.value = row.link;
   analysisResults.value = [];
   analysisOpen.value = true;
   analysisLoading.value = true;
@@ -209,6 +213,23 @@ async function viewAnalysis(row: ServerArticleRow) {
     analysisResults.value = [];
   } finally {
     analysisLoading.value = false;
+  }
+}
+
+async function runAnalysis(force = false) {
+  if (!analysisUrl.value) return;
+  analysisTriggering.value = true;
+  try {
+    const results = await triggerAiAnalysis(analysisUrl.value, force);
+    analysisResults.value = results;
+    // Update the row's has_analysis flag in the table
+    articles.value = articles.value.map(a =>
+      a.link === analysisUrl.value ? { ...a, has_analysis: 1 } : a
+    );
+  } catch (err: any) {
+    toast.error('分析失败', err?.data?.statusMessage || err?.message || 'AI 分析时出错');
+  } finally {
+    analysisTriggering.value = false;
   }
 }
 
@@ -735,7 +756,18 @@ onMounted(() => {
         <template #header>
           <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold line-clamp-1">AI 分析 - {{ analysisTitle }}</h3>
-            <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="analysisOpen = false" />
+            <div class="flex items-center gap-2">
+              <UButton
+                size="xs"
+                color="green"
+                :loading="analysisTriggering"
+                :disabled="analysisLoading"
+                @click="runAnalysis(false)"
+              >
+                {{ analysisResults.length > 0 ? '重新分析' : '开始分析' }}
+              </UButton>
+              <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="analysisOpen = false" />
+            </div>
           </div>
         </template>
 
@@ -744,7 +776,8 @@ onMounted(() => {
         </div>
 
         <div v-else-if="analysisResults.length === 0" class="text-center py-8 text-gray-400">
-          <p>暂无分析结果</p>
+          <UIcon name="i-lucide:brain" class="text-3xl mb-2" />
+          <p>暂无分析结果，点击上方「开始分析」触发 AI 分析</p>
         </div>
 
         <div v-else class="space-y-4">

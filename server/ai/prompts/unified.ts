@@ -5,7 +5,7 @@
 export function buildUnifiedPrompt(
   title: string,
   text: string,
-  categories: string[],
+  categories: string[]
 ): { system: string; user: string } {
   const categoryList = categories.join('、');
 
@@ -14,7 +14,7 @@ export function buildUnifiedPrompt(
 
 请严格按照以下 JSON 格式返回结果，不要包含任何其他内容：
 {
-  "summary": "文章摘要，不超过200字",
+  "summary": "文章摘要",
   "keywords": ["关键词1", "关键词2", "关键词3", "关键词4", "关键词5"],
   "category": "主分类",
   "tags": ["标签1", "标签2", "标签3"],
@@ -27,7 +27,7 @@ export function buildUnifiedPrompt(
 各字段要求：
 
 **摘要部分：**
-- summary: 准确概括文章核心内容，不超过200字
+- summary: 准确概括文章核心内容
 - keywords: 提取5个最能代表文章主题的关键词
 
 **分类部分：**

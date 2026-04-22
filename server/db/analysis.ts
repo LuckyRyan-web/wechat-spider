@@ -145,6 +145,7 @@ export function getArticlesWithAnalysis(
     INNER JOIN article_analysis cls ON cls.url = a.link AND cls.analysis_type = 'classification'
     LEFT JOIN article_analysis sum ON sum.url = a.link AND sum.analysis_type = 'summary'
     LEFT JOIN article_analysis sty ON sty.url = a.link AND sty.analysis_type = 'style'
+    LEFT JOIN article_html h ON h.url = a.link
     ${whereSQL}`;
 
   // Count
@@ -155,7 +156,7 @@ export function getArticlesWithAnalysis(
   const dataParams = [...params, pageSize, offset];
   const rows = db.prepare(`
     SELECT a.link AS url,
-           a.title,
+           COALESCE(NULLIF(NULLIF(a.title, ''), '未命名文章'), NULLIF(h.title, ''), a.title) AS title,
            a.fakeid,
            a.create_time,
            COALESCE(json_extract(sum.result, '$.summary'), '') AS summary,

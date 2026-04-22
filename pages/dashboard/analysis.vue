@@ -169,14 +169,6 @@ function scoreColor(score: number): string {
     </Teleport>
 
     <div class="h-full overflow-auto p-4">
-      <!-- Single article analysis -->
-      <UCard class="mb-4">
-        <template #header>
-          <span class="text-sm font-semibold">单篇文章分析</span>
-        </template>
-        <ManageArticleAnalysis />
-      </UCard>
-
       <!-- Filters -->
       <div class="space-y-3 mb-4">
         <div class="flex flex-wrap items-center gap-3">
