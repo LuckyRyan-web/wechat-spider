@@ -2,7 +2,6 @@
 import { formatDistance } from 'date-fns';
 import { request } from '#shared/utils/request';
 import LoginModal from '~/components/modal/Login.vue';
-import StorageUsage from '~/components/StorageUsage.vue';
 import { IMAGE_PROXY } from '~/config';
 import type { LogoutResponse } from '~/types/types';
 
@@ -145,10 +144,6 @@ onUnmounted(() => {
       <UButton color="white" variant="solid" class="w-full justify-center rounded-full text-slate-950" @click="login">
         登录公众号
       </UButton>
-    </div>
-
-    <div class="rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5">
-      <StorageUsage />
     </div>
   </footer>
 </template>

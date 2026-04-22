@@ -31,7 +31,6 @@
     "date-fns": "^4.1.0",
     "dayjs": "^1.11.12",
     "defu": "^6.1.4",
-    "dexie": "^4.0.11",
     "dompurify": "^3.2.5",
     "exceljs": "^4.4.0",
     "file-saver": "^2.0.5",
