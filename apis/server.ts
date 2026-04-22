@@ -384,3 +384,69 @@ export async function triggerAiAnalysis(
 
   return response.results.map(item => normalizeAiAnalysisResult(item));
 }
+
+// ── Analysis filtering ──────────────────────────────────────
+
+export interface AnalysisArticleFilters {
+  fakeid?: string;
+  category?: string;
+  tags?: string[];
+  minQuality?: number;
+  minReadability?: number;
+  keyword?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AnalysisArticle {
+  url: string;
+  title: string;
+  fakeid: string;
+  create_time: number;
+  summary: string;
+  keywords: string[];
+  category: string;
+  tags: string[];
+  topic: string;
+  style: string;
+  readability: number;
+  quality: number;
+}
+
+export interface AnalysisArticlesResponse {
+  rows: AnalysisArticle[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AnalysisFacetsResponse {
+  categories: { category: string; count: number }[];
+  tags: { tag: string; count: number }[];
+}
+
+/**
+ * 获取带分析数据的文章列表（支持筛选）
+ */
+export async function fetchAnalysisArticles(filters: AnalysisArticleFilters = {}): Promise<AnalysisArticlesResponse> {
+  const query: Record<string, string> = {};
+  if (filters.fakeid) query.fakeid = filters.fakeid;
+  if (filters.category) query.category = filters.category;
+  if (filters.tags?.length) query.tags = filters.tags.join(',');
+  if (filters.minQuality !== undefined) query.minQuality = String(filters.minQuality);
+  if (filters.minReadability !== undefined) query.minReadability = String(filters.minReadability);
+  if (filters.keyword) query.keyword = filters.keyword;
+  if (filters.page !== undefined) query.page = String(filters.page);
+  if (filters.pageSize !== undefined) query.pageSize = String(filters.pageSize);
+
+  return $fetch<AnalysisArticlesResponse>('/api/analysis/articles', { query });
+}
+
+/**
+ * 获取分析维度（分类、标签及其数量）
+ */
+export async function fetchAnalysisFacets(fakeid?: string): Promise<AnalysisFacetsResponse> {
+  return $fetch<AnalysisFacetsResponse>('/api/analysis/facets', {
+    query: fakeid ? { fakeid } : {},
+  });
+}

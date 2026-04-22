@@ -12,8 +12,8 @@ const items = ref<NavItem[]>([
   { name: '文章下载', icon: 'i-lucide:file-down', href: '/dashboard/article' },
   { name: '单篇文章下载', icon: 'i-lucide:file-text', href: '/dashboard/single' },
   { name: '合集下载', icon: 'i-lucide:library-big', href: '/dashboard/album' },
-  // { name: '公共代理', icon: 'i-lucide:globe', href: '/dashboard/proxy' },
-  // { name: 'API', icon: 'i-lucide:cable', href: '/dashboard/api' },
+  { name: '已同步文章', icon: 'i-lucide:database', href: '/dashboard/crawled' },
+  { name: 'AI 分析', icon: 'i-lucide:brain', href: '/dashboard/analysis' },
   { name: '任务管理', icon: 'i-lucide:list-checks', href: '/dashboard/manage' },
   { name: '设置', icon: 'i-lucide:settings', href: '/dashboard/settings' },
 ]);
