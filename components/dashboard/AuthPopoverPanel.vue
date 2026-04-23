@@ -68,15 +68,15 @@ const actions: Action[] = [
           >
         </h2>
         <div class="flex items-center gap-1.5">
-          <UIcon v-if="user.provider === 'GitHub'" name="i-logos:github-icon" class="text-gray-200" />
-          <UIcon v-if="user.provider === 'Google'" name="i-logos:google-icon" class="text-gray-200" />
+          <UIcon v-if="user.provider === 'GitHub'" name="i-logos:github-icon" class="text-muted" />
+          <UIcon v-if="user.provider === 'Google'" name="i-logos:google-icon" class="text-muted" />
           <span>{{ user.username }}</span>
         </div>
         <div class="mt-3" v-if="user.plan === 'free'">
           <!--          <UButton>订阅 Pro 会员</UButton>-->
           <UButton
             :ui="{ rounded: 'rounded-full', padding: { sm: 'px-5' } }"
-            class="flex gap-2 items-center rounded-full border-2 border-primary text-primary font-medium bg-white hover:bg-primary hover:text-white transition-colors px-5 py-1.5 text-sm"
+            class="flex items-center gap-2 rounded-full border border-primary px-5 py-1.5 text-sm font-medium text-primary transition-colors hover:bg-primary hover:text-inverted"
             >订阅 Pro 会员 (10元/月)</UButton
           >
         </div>
@@ -96,13 +96,17 @@ const actions: Action[] = [
 
     <!-- Providers -->
     <div v-else class="py-5 flex flex-col p-3 min-w-60">
-      <p class="font-serif">Log into with</p>
+      <p class="text-sm font-medium text-highlighted">Log in with</p>
       <div class="space-y-3 my-3">
         <!-- GitHub -->
-        <UButton @click="loginWithGitHub" block color="white" size="xl" icon="i-logos:github-icon">GitHub</UButton>
+        <UButton @click="loginWithGitHub" block color="neutral" variant="soft" size="xl" icon="i-logos:github-icon">
+          GitHub
+        </UButton>
 
         <!-- Google -->
-        <UButton @click="loginWithGoogle" block color="white" size="xl" icon="i-logos:google-icon">Google</UButton>
+        <UButton @click="loginWithGoogle" block color="neutral" variant="soft" size="xl" icon="i-logos:google-icon">
+          Google
+        </UButton>
       </div>
     </div>
   </div>

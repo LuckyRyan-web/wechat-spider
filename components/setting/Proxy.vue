@@ -1,8 +1,9 @@
 <template>
-  <UCard variant="outline" :ui="{ root: 'mb-4 rounded-3xl', header: 'px-5 py-4', body: 'p-5' }">
+  <UCard variant="outline" :ui="dashboardCardUi">
     <template #header>
-      <h3 class="text-xl font-semibold text-highlighted">代理节点</h3>
-      <p class="mt-2 text-sm text-muted">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Proxy Nodes</p>
+      <h3 class="mt-1 text-base font-semibold text-highlighted">代理节点</h3>
+      <p class="mt-1 text-sm text-muted">
         若此处留空，则网站将使用
         <ExternalLink :href="docsWebSite + '/get-started/proxy.html'" text="公共代理" /> 进行资源下载。
       </p>
@@ -14,12 +15,12 @@
     <div class="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
       <textarea
         v-model="textareaValue"
-        class="h-[360px] resize-none rounded-2xl border border-muted bg-default p-3 font-mono text-sm text-highlighted outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+        class="h-[360px] resize-none rounded-lg border border-muted bg-default p-3 font-mono text-sm text-highlighted outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
         spellcheck="false"
         placeholder="请填写私有部署的代理地址，一行一个"
       ></textarea>
       <div class="flex min-w-0 flex-col justify-between">
-        <div class="rounded-2xl border border-muted bg-elevated/50 p-4">
+        <div class="rounded-lg border border-muted bg-elevated/50 p-4">
           <p class="font-medium text-highlighted">代理节点地址要求：</p>
           <ol class="mt-3 space-y-2 text-sm leading-6 text-muted">
             <li>
@@ -34,7 +35,7 @@
           <p><code class="font-mono text-error">https://wproxy-01.deno.dev</code></p>
           <p><code class="font-mono text-error">https://wproxy-01.deno.dev/</code></p>
         </div>
-        <UButton type="submit" color="primary" class="mt-5 w-24 justify-center" @click="save">
+        <UButton type="submit" color="primary" size="sm" class="mt-5 w-24 justify-center" @click="save">
           {{ saveBtnText }}
         </UButton>
       </div>
@@ -46,6 +47,7 @@
 import ExternalLink from '~/components/base/ExternalLink.vue';
 import { docsWebSite } from '~/config';
 import type { Preferences } from '~/types/preferences';
+import { dashboardCardUi } from '~/utils/dashboard-ui';
 
 const preferences: Ref<Preferences> = usePreferences() as unknown as Ref<Preferences>;
 

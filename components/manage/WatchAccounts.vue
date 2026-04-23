@@ -3,6 +3,7 @@ import { getAddableWatchAccountCandidates } from '#shared/utils/watch-accounts';
 import { fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
 import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
+import { dashboardStatCardClass, dashboardTableCardUi, dashboardToolbarUi } from '~/utils/dashboard-ui';
 import {
   type ColumnVisibilityState,
   createColumnVisibilityState,
@@ -232,47 +233,57 @@ onMounted(() => loadAccounts());
 
 <template>
   <div>
-    <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'p-0' }">
+    <UCard variant="outline" :ui="dashboardTableCardUi">
       <template #header>
-        <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+        <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Watch Accounts</p>
-            <h3 class="mt-2 text-lg font-semibold text-highlighted">监控公众号与定时策略</h3>
-            <p class="mt-2 text-sm text-muted">维护自动爬取与自动分析的 cron 配置，快速查看启停状态。</p>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Watch Accounts</p>
+            <h3 class="mt-1 text-base font-semibold text-highlighted">监控公众号与定时策略</h3>
+            <p class="mt-1 text-sm text-muted">维护自动爬取与自动分析的 cron 配置，快速查看启停状态。</p>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-3">
-            <div class="rounded-2xl border border-muted bg-elevated/50 px-4 py-3">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Accounts</p>
+            <div :class="dashboardStatCardClass">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Accounts</p>
               <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ accounts.length }}</p>
             </div>
-            <div class="rounded-2xl border border-muted bg-elevated/50 px-4 py-3">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Enabled</p>
+            <div :class="dashboardStatCardClass">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Enabled</p>
               <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ enabledCount }}</p>
             </div>
-            <div class="rounded-2xl border border-muted bg-elevated/50 px-4 py-3">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Disabled</p>
+            <div :class="dashboardStatCardClass">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Disabled</p>
               <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ disabledCount }}</p>
             </div>
           </div>
         </div>
       </template>
 
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-muted px-5 py-4">
-        <p class="text-sm text-muted">共 {{ accounts.length }} 个监控公众号</p>
-        <div class="flex items-center gap-2">
+      <UDashboardToolbar :ui="dashboardToolbarUi">
+        <template #left>
+          <p class="text-sm text-muted">共 {{ accounts.length }} 个监控公众号</p>
+        </template>
+        <template #right>
           <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
-          <UButton icon="i-lucide:plus" size="xs" color="primary" :loading="candidateLoading" @click="openAddModal">
+          <UButton icon="i-lucide-plus" size="sm" color="primary" :loading="candidateLoading" @click="openAddModal">
             添加监控公众号
           </UButton>
-          <UButton icon="i-lucide:refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" @click="loadAccounts">
+          <UButton
+            icon="i-lucide-refresh-cw"
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            :loading="loading"
+            @click="loadAccounts"
+          >
             刷新
           </UButton>
-        </div>
-      </div>
+        </template>
+      </UDashboardToolbar>
 
-      <div class="p-4">
+      <div class="min-h-0 flex-1 overflow-auto">
         <UTable
+          sticky
           :columns="visibleColumns"
           :rows="accounts"
           :loading="loading"
@@ -318,7 +329,7 @@ onMounted(() => loadAccounts());
                 size="xs"
                 variant="ghost"
                 color="neutral"
-                icon="i-lucide:pencil"
+                icon="i-lucide-pencil"
                 @click="openEditModal(row)"
               >
                 编辑
@@ -327,7 +338,7 @@ onMounted(() => loadAccounts());
                 size="xs"
                 variant="ghost"
                 color="primary"
-                icon="i-lucide:play"
+                icon="i-lucide-play"
                 :loading="triggerLoading === row.fakeid"
                 @click="triggerCrawl(row.fakeid)"
               >
@@ -337,7 +348,7 @@ onMounted(() => loadAccounts());
                 size="xs"
                 variant="ghost"
                 color="error"
-                icon="i-lucide:trash-2"
+                icon="i-lucide-trash-2"
                 @click="removeAccount(row.fakeid)"
               >
                 移除
@@ -350,7 +361,7 @@ onMounted(() => loadAccounts());
 
     <UModal v-model:open="addOpen">
       <template #content>
-        <UCard variant="outline" :ui="{ root: 'rounded-2xl' }">
+        <UCard variant="outline" :ui="{ root: 'rounded-lg' }">
           <template #header>
             <div>
               <h3 class="text-base font-semibold text-highlighted">添加监控公众号</h3>
@@ -417,7 +428,7 @@ onMounted(() => loadAccounts());
 
     <UModal v-model:open="editOpen">
       <template #content>
-        <UCard variant="outline" :ui="{ root: 'rounded-2xl' }">
+        <UCard variant="outline" :ui="{ root: 'rounded-lg' }">
           <template #header>
             <div class="flex items-center justify-between gap-3">
               <div>

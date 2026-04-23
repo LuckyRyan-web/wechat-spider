@@ -43,7 +43,7 @@ function copy() {
 <template>
   <div class="relative">
     <pre
-      class="no-scrollbar overflow-scroll rounded-2xl bg-inverted p-3 text-sm text-dimmed"
+      class="no-scrollbar overflow-scroll rounded-lg bg-inverted p-3 text-sm text-dimmed"
     ><Check v-if="copied" class="absolute right-3 top-3 size-5 text-success"/><Copy v-else class="absolute right-3 top-3 size-5 text-dimmed hover:text-inverted cursor-pointer" @click="copy"/><span v-html="hlCode"></span></pre>
   </div>
 </template>

@@ -4,6 +4,7 @@ import { request } from '#shared/utils/request';
 import CodeSegment from '~/components/api/CodeSegment.vue';
 import toastFactory from '~/composables/toast';
 import type { GetAuthKeyResult } from '~/types/types';
+import { dashboardCardUi } from '~/utils/dashboard-ui';
 
 const toast = toastFactory();
 
@@ -26,7 +27,7 @@ async function getAuthKey() {
 </script>
 
 <template>
-  <UCard variant="subtle" :ui="{ root: 'rounded-3xl', body: 'p-5 lg:p-6' }">
+  <UCard variant="outline" :ui="dashboardCardUi">
     <p class="max-w-4xl text-sm leading-6 text-toned">
       为了方便第三方开发人员进行个性化定制，本网站将其主要功能（包括但不限于公众号查询、历史文章列表查询、文章下载等）提供
       API 以供接入。
@@ -36,10 +37,10 @@ async function getAuthKey() {
     </p>
     <p class="mt-1 font-medium text-error">如果你的调用量比较大的话，推荐进行私有部署。</p>
 
-    <UAlert class="mt-6" color="primary" variant="soft">
+    <UAlert class="mt-5" color="primary" variant="subtle">
       <template #title>
-        <h3 class="flex items-center gap-2 text-xl font-semibold text-highlighted">
-          <UIcon name="i-lucide:key-square" />
+        <h3 class="flex items-center gap-2 text-base font-semibold text-highlighted">
+          <UIcon name="i-lucide-key-square" />
           <span>密钥</span>
         </h3>
       </template>
@@ -70,7 +71,7 @@ async function getAuthKey() {
             </p>
           </li>
         </ol>
-        <UButton class="mt-3" color="primary" :loading="loading" @click="getAuthKey">
+        <UButton class="mt-3" color="primary" size="sm" :loading="loading" @click="getAuthKey">
           查询 API 密钥 (确保当前登录信息有效)
         </UButton>
         <div v-if="authKey">

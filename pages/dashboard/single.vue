@@ -314,6 +314,10 @@ const selectedArticleUrls = computed(() => {
 const contentNotDownloadedCount = computed(() => {
   return selectedArticles.value.filter(article => !article.contentDownload).length;
 });
+const cachedArticleCount = computed(() => globalRowData.value.filter(article => article.contentDownload).length);
+const metadataReadyCount = computed(() => {
+  return globalRowData.value.filter(article => hasStoredMetadata(article)).length;
+});
 
 const {
   loading: downloadBtnLoading,
@@ -493,40 +497,43 @@ async function removeRows() {
 </script>
 
 <template>
-  <div class="h-full bg-muted/30 p-4 dark:bg-default lg:p-6">
+  <div class="flex h-full min-h-0 flex-col">
     <Teleport defer to="#title">
-      <h1 class="!text-highlighted">单篇文章下载</h1>
+      <h1>单篇文章下载</h1>
     </Teleport>
 
-    <div class="flex h-full flex-col gap-4">
-      <UCard variant="subtle" :ui="{ body: 'p-5 sm:p-5' }">
-        <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Single Capture</p>
-            <h2 class="mt-2 text-2xl font-semibold tracking-[-0.04em] text-highlighted">单篇文章快速入库</h2>
-            <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
-              粘贴公众号文章链接后加入本地缓存，支持补齐正文、元数据与常用格式导出。
-            </p>
-          </div>
+    <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 py-4 sm:px-6 sm:py-6">
+      <div class="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+        <p class="max-w-3xl text-sm leading-6 text-muted">
+          粘贴公众号文章链接后加入本地缓存，支持补齐正文、元数据与常用格式导出。
+        </p>
 
-          <div class="flex flex-wrap gap-2 xl:justify-end">
-            <UBadge color="neutral" variant="subtle" size="lg">已选: {{ selectedArticles.length }} 篇</UBadge>
-            <UBadge color="primary" variant="soft" size="lg">本地单篇: {{ globalRowData.length }} 篇</UBadge>
-          </div>
+        <div class="flex flex-wrap gap-2 xl:justify-end">
+          <UBadge color="neutral" variant="subtle">已选: {{ selectedArticles.length }} 篇</UBadge>
+          <UBadge color="primary" variant="soft">本地单篇: {{ globalRowData.length }} 篇</UBadge>
         </div>
+      </div>
 
-        <div class="mt-5 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div class="flex flex-1 gap-3">
-            <UInput
-              v-model="inputUrl"
-              placeholder="请输入公众号文章链接"
-              class="flex-1"
-              icon="i-lucide:link"
-              @keyup.enter="addArticle"
-            />
-            <UButton color="primary" icon="i-lucide:plus" @click="addArticle">添加</UButton>
-          </div>
-          <div class="flex flex-wrap items-center gap-3">
+      <UDashboardToolbar
+        :ui="{
+          root: 'min-h-0 flex-wrap items-start justify-between gap-3 overflow-visible rounded-lg border border-default bg-elevated/30 px-4 py-3',
+          left: 'min-w-0 flex-1 flex-wrap items-center gap-2',
+          right: 'flex-wrap items-center justify-end gap-2',
+        }"
+      >
+        <template #left>
+          <UInput
+            v-model="inputUrl"
+            placeholder="请输入公众号文章链接"
+            class="w-full sm:min-w-96 sm:flex-1"
+            icon="i-lucide:link"
+            size="sm"
+            @keyup.enter="addArticle"
+          />
+          <UButton color="primary" icon="i-lucide:plus" size="sm" @click="addArticle">添加</UButton>
+        </template>
+
+        <template #right>
           <ButtonGroup
             :items="[
               { label: '修复fakeid', event: 'fix-fakeid' },
@@ -544,7 +551,7 @@ async function removeRows() {
               :disabled="selectedArticleUrls.length === 0"
               color="primary"
               variant="soft"
-              class="font-mono"
+              size="sm"
               :label="downloadBtnLoading ? `抓取中 ${downloadCompletedCount}/${downloadTotalCount}` : '抓取'"
               trailing-icon="i-heroicons-chevron-down-20-solid"
             />
@@ -569,127 +576,160 @@ async function removeRows() {
               :disabled="selectedArticleUrls.length === 0"
               color="neutral"
               variant="outline"
-              class="font-mono"
+              size="sm"
               :label="exportBtnLoading ? `${exportPhase} ${exportCompletedCount}/${exportTotalCount}` : '导出'"
               trailing-icon="i-heroicons-chevron-down-20-solid"
             />
           </ButtonGroup>
 
-          <UButton color="error" variant="soft" :disabled="selectedArticleUrls.length === 0" @click="removeRows">
+          <UButton
+            color="error"
+            variant="soft"
+            size="sm"
+            :disabled="selectedArticleUrls.length === 0"
+            @click="removeRows"
+          >
             移除
           </UButton>
-        </div>
-        </div>
-      </UCard>
+        </template>
+      </UDashboardToolbar>
+
+      <div class="grid gap-4 xl:grid-cols-3">
+        <UCard variant="subtle" :ui="{ body: 'p-4' }">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Single Articles</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ globalRowData.length }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted">当前本地保存的单篇文章数量。</p>
+        </UCard>
+
+        <UCard variant="subtle" :ui="{ body: 'p-4' }">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">HTML Cached</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ cachedArticleCount }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted">已抓取并缓存正文 HTML 的文章数量。</p>
+        </UCard>
+
+        <UCard variant="subtle" :ui="{ body: 'p-4' }">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Metadata Ready</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ metadataReadyCount }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted">已保存阅读、点赞或留言元数据的文章数量。</p>
+        </UCard>
+      </div>
 
       <UCard
         variant="outline"
         class="flex min-h-0 flex-1 flex-col overflow-hidden"
-        :ui="{ body: 'min-h-0 flex-1 overflow-auto p-4 sm:p-4' }"
+        :ui="{
+          header: 'px-4 py-4 sm:px-5',
+          body: 'min-h-0 flex-1 overflow-hidden p-0',
+        }"
       >
         <template #header>
-          <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Article Queue</p>
-              <h3 class="mt-2 text-lg font-semibold text-highlighted">单篇文章队列</h3>
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Queue</p>
+              <h2 class="mt-1 text-base font-semibold text-highlighted">单篇文章队列</h2>
             </div>
-            <div class="flex items-center gap-3">
-              <p class="text-sm text-muted">已选 {{ selectedArticles.length }} 篇文章</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <UBadge color="neutral" variant="subtle">已选 {{ selectedArticles.length }} 篇文章</UBadge>
               <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
             </div>
           </div>
         </template>
 
-        <UTable
-          v-model="selectedArticles"
-          by="id"
-          :columns="visibleColumns"
-          :rows="globalRowData"
-          :empty-state="{ icon: 'i-lucide:file-plus-2', label: '暂无单篇文章' }"
-        >
-          <template #title-data="{ row }">
-            <div class="min-w-[240px] max-w-[420px]">
-              <p class="font-medium text-highlighted line-clamp-1" :title="row.title">{{ row.title }}</p>
-              <p class="mt-1 text-xs text-muted line-clamp-2">{{ row.digest || row.link }}</p>
-            </div>
-          </template>
+        <div class="min-h-0 flex-1 overflow-auto px-4 pb-4 sm:px-5 sm:pb-5">
+          <UTable
+            v-model="selectedArticles"
+            by="id"
+            sticky
+            :columns="visibleColumns"
+            :rows="globalRowData"
+            :empty-state="{ icon: 'i-lucide:file-plus-2', label: '暂无单篇文章' }"
+          >
+            <template #title-data="{ row }">
+              <div class="min-w-[240px] max-w-[420px]">
+                <p class="line-clamp-1 font-medium text-highlighted" :title="row.title">{{ row.title }}</p>
+                <p class="mt-1 line-clamp-2 text-xs text-muted">{{ row.digest || row.link }}</p>
+              </div>
+            </template>
 
-          <template #link-data="{ row }">
-            <span class="max-w-[320px] truncate font-mono text-xs text-muted">{{ row.link }}</span>
-          </template>
+            <template #link-data="{ row }">
+              <span class="max-w-[320px] truncate font-mono text-xs text-muted">{{ row.link }}</span>
+            </template>
 
-          <template #author_name-data="{ row }">
-            <span class="text-sm text-toned">{{ row.author_name || '-' }}</span>
-          </template>
+            <template #author_name-data="{ row }">
+              <span class="text-sm text-toned">{{ row.author_name || '-' }}</span>
+            </template>
 
-          <template #update_time-data="{ row }">
-            <span class="font-mono text-xs text-muted">{{ row.update_time ? formatTimeStamp(row.update_time) : '--' }}</span>
-          </template>
+            <template #update_time-data="{ row }">
+              <span class="font-mono text-xs text-muted">
+                {{ row.update_time ? formatTimeStamp(row.update_time) : '--' }}
+              </span>
+            </template>
 
-          <template #contentDownload-data="{ row }">
-            <UBadge :color="row.contentDownload ? 'success' : 'neutral'" variant="subtle">
-              {{ row.contentDownload ? '已缓存' : '未缓存' }}
-            </UBadge>
-          </template>
+            <template #contentDownload-data="{ row }">
+              <UBadge :color="row.contentDownload ? 'success' : 'neutral'" variant="subtle">
+                {{ row.contentDownload ? '已缓存' : '未缓存' }}
+              </UBadge>
+            </template>
 
-          <template #commentDownload-data="{ row }">
-            <UBadge :color="row.commentDownload ? 'info' : 'neutral'" variant="subtle">
-              {{ row.commentDownload ? '已缓存' : '未缓存' }}
-            </UBadge>
-          </template>
+            <template #commentDownload-data="{ row }">
+              <UBadge :color="row.commentDownload ? 'info' : 'neutral'" variant="subtle">
+                {{ row.commentDownload ? '已缓存' : '未缓存' }}
+              </UBadge>
+            </template>
 
-          <template #readNum-data="{ row }">
-            <span class="font-mono text-sm text-toned">{{ row.readNum ?? '-' }}</span>
-          </template>
+            <template #readNum-data="{ row }">
+              <span class="font-mono text-sm text-toned">{{ row.readNum ?? '-' }}</span>
+            </template>
 
-          <template #oldLikeNum-data="{ row }">
-            <span class="font-mono text-sm text-toned">{{ row.oldLikeNum ?? '-' }}</span>
-          </template>
+            <template #oldLikeNum-data="{ row }">
+              <span class="font-mono text-sm text-toned">{{ row.oldLikeNum ?? '-' }}</span>
+            </template>
 
-          <template #shareNum-data="{ row }">
-            <span class="font-mono text-sm text-toned">{{ row.shareNum ?? '-' }}</span>
-          </template>
+            <template #shareNum-data="{ row }">
+              <span class="font-mono text-sm text-toned">{{ row.shareNum ?? '-' }}</span>
+            </template>
 
-          <template #likeNum-data="{ row }">
-            <span class="font-mono text-sm text-toned">{{ row.likeNum ?? '-' }}</span>
-          </template>
+            <template #likeNum-data="{ row }">
+              <span class="font-mono text-sm text-toned">{{ row.likeNum ?? '-' }}</span>
+            </template>
 
-          <template #commentNum-data="{ row }">
-            <span class="font-mono text-sm text-toned">{{ row.commentNum ?? '-' }}</span>
-          </template>
+            <template #commentNum-data="{ row }">
+              <span class="font-mono text-sm text-toned">{{ row.commentNum ?? '-' }}</span>
+            </template>
 
-          <template #_status-data="{ row }">
-            <span class="text-sm text-toned">{{ row._status || '-' }}</span>
-          </template>
+            <template #_status-data="{ row }">
+              <span class="text-sm text-toned">{{ row._status || '-' }}</span>
+            </template>
 
-          <template #fakeid-data="{ row }">
-            <span class="font-mono text-xs text-muted">{{ row.fakeid }}</span>
-          </template>
+            <template #fakeid-data="{ row }">
+              <span class="font-mono text-xs text-muted">{{ row.fakeid }}</span>
+            </template>
 
-          <template #action-data="{ row }">
-            <div class="flex items-center justify-center gap-1">
-              <UTooltip text="访问原文" :content="{ side: 'top' }">
-                <UButton
-                  icon="i-lucide:external-link"
-                  color="neutral"
-                  square
-                  variant="ghost"
-                  @click="window.open(row.link, '_blank', 'noopener')"
-                />
-              </UTooltip>
-              <UTooltip text="预览" :content="{ side: 'top' }">
-                <UButton
-                  :disabled="!row.contentDownload"
-                  icon="i-heroicons:fire-16-solid"
-                  :color="row.contentDownload ? 'primary' : 'error'"
-                  square
-                  variant="ghost"
-                  @click="previewRow(row)"
-                />
-              </UTooltip>
-            </div>
-          </template>
-        </UTable>
+            <template #action-data="{ row }">
+              <div class="flex items-center justify-center gap-1">
+                <UTooltip text="访问原文" :content="{ side: 'top' }">
+                  <UButton
+                    icon="i-lucide:external-link"
+                    color="neutral"
+                    square
+                    variant="ghost"
+                    @click="window.open(row.link, '_blank', 'noopener')"
+                  />
+                </UTooltip>
+                <UTooltip text="预览" :content="{ side: 'top' }">
+                  <UButton
+                    :disabled="!row.contentDownload"
+                    icon="i-heroicons:fire-16-solid"
+                    :color="row.contentDownload ? 'primary' : 'error'"
+                    square
+                    variant="ghost"
+                    @click="previewRow(row)"
+                  />
+                </UTooltip>
+              </div>
+            </template>
+          </UTable>
+        </div>
       </UCard>
     </div>
 

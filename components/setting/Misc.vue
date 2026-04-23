@@ -1,7 +1,8 @@
 <template>
-  <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'p-5' }">
+  <UCard variant="outline" :ui="dashboardCardUi">
     <template #header>
-      <h3 class="text-xl font-semibold text-highlighted">其他</h3>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Runtime Options</p>
+      <h3 class="mt-1 text-base font-semibold text-highlighted">其他</h3>
     </template>
 
     <div class="grid gap-6 2xl:grid-cols-2">
@@ -118,7 +119,7 @@
         </div>
       </div>
     </div>
-    <div class="mt-5 rounded-2xl border border-muted bg-elevated/40 p-4">
+    <div class="mt-5 rounded-lg border border-muted bg-elevated/40 p-4">
       <p class="flex justify-between items-center mb-3">
         <span class="text-lg font-medium text-highlighted">
           同步时间范围:
@@ -156,6 +157,7 @@ import {
   normalizeSyncIntervalSeconds,
 } from '#shared/utils/sync-intervals';
 import type { Preferences } from '~/types/preferences';
+import { dashboardCardUi } from '~/utils/dashboard-ui';
 
 const { getActualDateRange, getSelectOptions } = useSyncDeadline();
 

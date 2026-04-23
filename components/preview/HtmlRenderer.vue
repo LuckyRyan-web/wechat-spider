@@ -1,15 +1,15 @@
 <template>
   <div class="h-screen">
     <UButton
-      icon="i-lucide:x"
+      icon="i-lucide-x"
       square
       variant="link"
-      color="gray"
+      color="neutral"
       class="absolute right-3 top-3"
       @click="show = false"
     ></UButton>
     <client-only>
-      <iframe class="border-none w-full h-screen" :srcdoc="htmlContent"></iframe>
+      <iframe class="h-screen w-full border-none" :srcdoc="htmlContent"></iframe>
     </client-only>
   </div>
 </template>

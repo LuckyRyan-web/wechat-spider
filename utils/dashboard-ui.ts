@@ -1,5 +1,5 @@
 export const dashboardTableUi = {
-  root: 'relative overflow-auto rounded-2xl border border-muted bg-default',
+  root: 'relative overflow-auto rounded-lg border border-muted bg-default',
   base: 'min-w-full border-separate border-spacing-0',
   thead: 'sticky top-0 inset-x-0 z-10 bg-elevated/95 backdrop-blur supports-[backdrop-filter]:bg-elevated/86',
   tbody:
@@ -13,12 +13,38 @@ export const dashboardTableUi = {
 };
 
 export const dashboardTabsUi = {
-  root: 'flex flex-col gap-5',
-  list: 'w-fit rounded-full border border-muted bg-elevated/80 p-1.5 shadow-sm',
-  indicator: 'rounded-full bg-default shadow-[0_8px_20px_rgba(15,23,42,0.08)] ring-1 ring-muted',
+  root: 'flex flex-col gap-4',
+  list: 'w-fit rounded-lg border border-muted bg-elevated/50 p-1',
+  indicator: 'rounded-md bg-default ring ring-muted',
   trigger:
-    'min-w-[140px] justify-center rounded-full px-4 py-2 text-sm font-semibold text-muted transition-all data-[state=active]:text-highlighted',
+    'min-w-[132px] justify-center rounded-md px-3 py-1.5 text-sm font-medium text-muted transition-all data-[state=active]:text-highlighted',
   leadingIcon: 'size-4.5',
   label: 'truncate',
   content: 'w-full focus:outline-none',
 };
+
+export const dashboardPageContentClass = 'flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 py-4 sm:px-6 sm:py-6';
+
+export const dashboardIntroClass = 'flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between';
+
+export const dashboardToolbarUi = {
+  root: 'min-h-0 flex-wrap items-start justify-between gap-3 overflow-visible rounded-lg border border-default bg-elevated/30 px-4 py-3',
+  left: 'min-w-0 flex-1 flex-wrap items-center gap-2',
+  right: 'flex-wrap items-center justify-end gap-2',
+};
+
+export const dashboardCardUi = {
+  root: 'rounded-lg',
+  header: 'px-4 py-3 sm:px-5',
+  body: 'p-4 sm:p-5',
+  footer: 'px-4 py-3 sm:px-5',
+};
+
+export const dashboardTableCardUi = {
+  root: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg',
+  header: 'px-4 py-3 sm:px-5',
+  body: 'min-h-0 flex-1 overflow-auto p-4 sm:p-5',
+  footer: 'px-4 py-3 sm:px-5',
+};
+
+export const dashboardStatCardClass = 'rounded-lg border border-muted bg-elevated/30 px-4 py-3';

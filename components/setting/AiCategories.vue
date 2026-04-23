@@ -1,7 +1,8 @@
 <template>
-  <UCard variant="outline" :ui="{ root: 'mt-4 rounded-3xl', header: 'px-5 py-4', body: 'p-5' }">
+  <UCard variant="outline" :ui="dashboardCardUi">
     <template #header>
-      <h3 class="text-xl font-semibold text-highlighted">AI 分析分类</h3>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">AI Taxonomy</p>
+      <h3 class="mt-1 text-base font-semibold text-highlighted">AI 分析分类</h3>
     </template>
 
     <div class="space-y-4">
@@ -67,6 +68,8 @@
 </template>
 
 <script setup lang="ts">
+import { dashboardCardUi } from '~/utils/dashboard-ui';
+
 const categories = ref<string[]>([]);
 const newCategory = ref('');
 const loading = ref(false);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CodeSegment from '~/components/api/CodeSegment.vue';
+import { dashboardCardUi } from '~/utils/dashboard-ui';
 
 interface TParam {
   name: string;
@@ -29,10 +30,10 @@ const host = window.location.protocol + '//' + window.location.host;
 </script>
 
 <template>
-  <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'space-y-5 p-5' }">
+  <UCard variant="outline" :ui="{ ...dashboardCardUi, body: 'space-y-4 p-4 sm:p-5' }">
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 class="flex items-center gap-3 text-2xl font-semibold text-highlighted">
+        <h2 class="flex items-center gap-3 text-base font-semibold text-highlighted">
           <span>{{ index }}. {{ name }}</span>
         </h2>
         <ApiDebugModal :initial-selected="name" />
@@ -49,18 +50,18 @@ const host = window.location.protocol + '//' + window.location.host;
     </div>
     <div>
       <p class="mb-2 font-semibold text-highlighted">请求 URL:</p>
-      <p class="rounded-xl border border-muted bg-elevated p-3 font-mono text-sm">
+      <p class="rounded-lg border border-muted bg-elevated p-3 font-mono text-sm">
         <span class="text-muted">{{ host }}</span>
         <span class="font-semibold">{{ url }}</span>
       </p>
     </div>
     <div>
       <p class="mb-2 font-semibold text-highlighted">请求方式:</p>
-      <p class="w-fit rounded-xl border border-muted bg-elevated p-3 font-mono text-sm">{{ method }}</p>
+      <p class="w-fit rounded-lg border border-muted bg-elevated p-3 font-mono text-sm">{{ method }}</p>
     </div>
     <div>
       <p class="mb-2 font-semibold text-highlighted">参数:</p>
-      <div class="overflow-hidden rounded-xl border border-muted">
+      <div class="overflow-hidden rounded-lg border border-muted">
         <table class="font-mono">
           <thead>
             <tr>

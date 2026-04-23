@@ -339,6 +339,9 @@ const columnVisibility = useLocalStorage<ColumnVisibilityState>(
 const visibleColumns = computed(() => getVisibleTableColumns(tableColumns, columnVisibility.value));
 const selectedAccounts = ref<ManagedAccountRow[]>([]);
 const hasSelectedRows = computed(() => selectedAccounts.value.length > 0);
+const completedAccountCount = computed(() => globalRowData.value.filter(row => row.completed).length);
+const totalSyncedArticleCount = computed(() => globalRowData.value.reduce((sum, row) => sum + row.articles, 0));
+const totalSyncedMessageCount = computed(() => globalRowData.value.reduce((sum, row) => sum + row.count, 0));
 
 function reconcileSelectedAccounts() {
   const selectedFakeids = new Set(selectedAccounts.value.map(row => row.fakeid));
@@ -490,34 +493,42 @@ const { getActualDateRange } = useSyncDeadline();
 </script>
 
 <template>
-  <div class="h-full bg-muted/30 p-4 dark:bg-default lg:p-6">
+  <div class="flex h-full min-h-0 flex-col">
     <Teleport defer to="#title">
-      <h1 class="!text-highlighted">公众号管理</h1>
+      <h1>公众号管理</h1>
     </Teleport>
 
-    <div class="flex h-full flex-col gap-4">
-      <UCard variant="subtle" :ui="{ body: 'p-5 sm:p-5' }">
-        <div class="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Account Workspace</p>
-            <h2 class="mt-2 text-2xl font-semibold tracking-[-0.04em] text-highlighted">公众号来源与同步操作</h2>
-            <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
-              维护本地公众号目录，批量导入导出账号，并按同步范围抓取文章列表。
-            </p>
-          </div>
+    <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 py-4 sm:px-6 sm:py-6">
+      <div class="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+        <p class="max-w-3xl text-sm leading-6 text-muted">
+          维护本地公众号目录，批量导入导出账号，并按同步范围抓取文章列表。
+        </p>
 
-          <div class="flex flex-wrap gap-2 xl:justify-end">
-            <UBadge color="neutral" variant="subtle" size="lg">批量导入 / 导出</UBadge>
-            <UBadge color="neutral" variant="subtle" size="lg">多账号同步</UBadge>
-            <UBadge color="primary" variant="soft" size="lg">同步范围: {{ getActualDateRange() }}</UBadge>
-          </div>
+        <div class="flex flex-wrap gap-2 xl:justify-end">
+          <UBadge color="neutral" variant="subtle">批量导入 / 导出</UBadge>
+          <UBadge color="neutral" variant="subtle">多账号同步</UBadge>
+          <UBadge color="primary" variant="soft">同步范围: {{ getActualDateRange() }}</UBadge>
         </div>
+      </div>
 
-        <header class="mt-6 flex flex-wrap items-stretch gap-3">
+      <UDashboardToolbar
+        :ui="{
+          root: 'min-h-0 flex-wrap items-start justify-between gap-3 overflow-visible rounded-lg border border-default bg-elevated/30 px-4 py-3',
+          left: 'min-w-0 flex-1 flex-wrap items-center gap-2',
+          right: 'flex-wrap items-center justify-end gap-2',
+        }"
+      >
+        <template #left>
+          <UBadge color="neutral" variant="subtle">账号 {{ globalRowData.length }}</UBadge>
+          <UBadge color="neutral" variant="subtle">已选 {{ selectedAccounts.length }}</UBadge>
+          <UBadge color="neutral" variant="subtle">已完成 {{ completedAccountCount }}</UBadge>
+        </template>
+
+        <template #right>
           <UButton
             icon="i-lucide:user-plus"
             color="primary"
-            class="rounded-2xl px-5 shadow-sm"
+            size="sm"
             :disabled="isDeleting || addBtnLoading"
             @click="addAccount"
           >
@@ -527,7 +538,7 @@ const { getActualDateRange } = useSyncDeadline();
             icon="i-lucide:arrow-down-to-line"
             color="neutral"
             variant="outline"
-            class="rounded-2xl px-5 shadow-sm"
+            size="sm"
             :loading="importBtnLoading"
             @click="importAccount"
           >
@@ -538,7 +549,7 @@ const { getActualDateRange } = useSyncDeadline();
             icon="i-lucide:arrow-up-from-line"
             color="neutral"
             variant="outline"
-            class="rounded-2xl px-5 shadow-sm"
+            size="sm"
             :loading="exportBtnLoading"
             :disabled="!hasSelectedRows"
             @click="exportAccount"
@@ -548,7 +559,7 @@ const { getActualDateRange } = useSyncDeadline();
           <UButton
             color="error"
             icon="i-lucide:user-minus"
-            class="rounded-2xl disabled:opacity-35"
+            size="sm"
             :loading="isDeleting"
             :disabled="!hasSelectedRows"
             @click="deleteSelectedAccounts"
@@ -558,44 +569,62 @@ const { getActualDateRange } = useSyncDeadline();
           <UButton
             color="primary"
             icon="i-heroicons:arrow-path-rounded-square-20-solid"
-            class="rounded-2xl disabled:opacity-35"
+            size="sm"
             :loading="isSyncing"
             :disabled="isDeleting || !hasSelectedRows"
             @click="loadSelectedAccountArticle"
           >
             同步
           </UButton>
-        </header>
-      </UCard>
+        </template>
+      </UDashboardToolbar>
+
+      <div class="grid gap-4 xl:grid-cols-3">
+        <UCard variant="subtle" :ui="{ body: 'p-4' }">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Accounts</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ globalRowData.length }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted">当前本地已接入的公众号数量。</p>
+        </UCard>
+
+        <UCard variant="subtle" :ui="{ body: 'p-4' }">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Synced Articles</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ totalSyncedArticleCount }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted">所有账号累计已同步的文章数量。</p>
+        </UCard>
+
+        <UCard variant="subtle" :ui="{ body: 'p-4' }">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Synced Messages</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ totalSyncedMessageCount }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted">所有账号累计已同步的消息数量。</p>
+        </UCard>
+      </div>
 
       <UCard
         variant="outline"
         class="flex min-h-0 flex-1 flex-col overflow-hidden"
-        :ui="{ body: 'min-h-0 flex-1 overflow-auto p-4 sm:p-4' }"
+        :ui="{
+          header: 'px-4 py-4 sm:px-5',
+          body: 'min-h-0 flex-1 overflow-hidden p-0',
+        }"
       >
         <template #header>
-          <div class="flex flex-wrap items-center justify-between gap-4">
-          <div>
-              <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Account Inventory</p>
-              <h3 class="mt-2 text-lg font-semibold text-highlighted">已接入账号与同步状态</h3>
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Inventory</p>
+              <h2 class="mt-1 text-base font-semibold text-highlighted">已接入账号与同步状态</h2>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <UBadge color="neutral" variant="subtle">已选 {{ selectedAccounts.length }} 个公众号</UBadge>
+              <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
+            </div>
           </div>
-          <div
-              class="hidden items-center gap-2 rounded-full border border-muted bg-elevated px-4 py-2 text-sm text-muted xl:inline-flex"
-            >
-              <UIcon name="i-lucide:calendar-range" class="size-4 text-primary" />
-            <span>同步范围: {{ getActualDateRange() }}</span>
-          </div>
-        </div>
         </template>
 
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <p class="text-sm text-muted">已选 {{ selectedAccounts.length }} 个公众号</p>
-          <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
-        </div>
-
+        <div class="min-h-0 flex-1 overflow-auto px-4 pb-4 sm:px-5 sm:pb-5">
           <UTable
             v-model="selectedAccounts"
             by="fakeid"
+            sticky
             :columns="visibleColumns"
             :rows="globalRowData"
             :empty-state="{ icon: 'i-lucide:users-round', label: '暂无已接入账号' }"
@@ -605,7 +634,7 @@ const { getActualDateRange } = useSyncDeadline();
                 <img
                   v-if="row.round_head_img"
                   :src="resolveAvatarSrc(row.round_head_img)"
-                  class="size-8 rounded-full border border-muted object-cover"
+                  class="size-8 rounded-full border border-default object-cover"
                   alt=""
                 />
                 <span v-else class="text-xs text-muted">-</span>
@@ -615,7 +644,7 @@ const { getActualDateRange } = useSyncDeadline();
             <template #nickname-data="{ row }">
               <div class="min-w-[180px]">
                 <p class="font-medium text-highlighted">{{ row.nickname || '-' }}</p>
-                <p class="mt-1 text-xs font-mono text-muted">{{ row.fakeid }}</p>
+                <p class="mt-1 font-mono text-xs text-muted">{{ row.fakeid }}</p>
               </div>
             </template>
 
@@ -663,7 +692,6 @@ const { getActualDateRange } = useSyncDeadline();
                   color="success"
                   size="xs"
                   variant="soft"
-                  class="rounded-full px-3"
                   @click="stopAccountSync"
                 >
                   <UIcon name="i-lucide:loader-circle" class="size-4 animate-spin" />
@@ -675,13 +703,13 @@ const { getActualDateRange } = useSyncDeadline();
                   color="neutral"
                   size="xs"
                   variant="soft"
-                  class="rounded-full border border-muted"
                   :disabled="isDeleting || isSyncing"
                   @click="syncAccount(row)"
                 />
               </div>
             </template>
           </UTable>
+        </div>
       </UCard>
     </div>
 

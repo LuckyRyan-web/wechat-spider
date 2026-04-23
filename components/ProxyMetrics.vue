@@ -3,9 +3,11 @@
     <div
       v-for="account in accountMetrics"
       :key="account.name"
-      class="relative rounded-3xl border border-muted bg-default p-5 transition-shadow hover:shadow-sm"
+      class="relative rounded-lg border border-muted bg-default p-4"
     >
-      <h3 class="mb-3 pr-12 font-mono text-xl text-highlighted" :title="account.name">节点: {{ account.domain }}</h3>
+      <h3 class="mb-3 pr-12 font-mono text-base font-semibold text-highlighted" :title="account.name">
+        节点: {{ account.domain }}
+      </h3>
       <UMeter v-if="account.metric" :value="account.metric.dailyRequests" :max="100_000" color="warning">
         <template #indicator>
           <div class="flex items-center justify-between text-muted">
@@ -28,12 +30,12 @@
         <div class="size-5">
           <UIcon
             v-if="account.copied"
-            name="i-lucide:check"
+            name="i-lucide-check"
             class="size-5 cursor-pointer text-success"
           />
           <UTooltip v-else text="复制节点地址">
             <UIcon
-              name="i-lucide:copy"
+              name="i-lucide-copy"
               class="size-5 cursor-pointer text-muted hover:text-highlighted"
               @click="copyAddress(account)"
             />
@@ -46,12 +48,12 @@
           <div class="size-5">
             <UIcon
               v-if="account.fetchAnalyticsLoading"
-              name="i-lucide:loader"
+              name="i-lucide-loader"
               class="size-5 animate-spin text-muted"
             />
             <UTooltip v-else text="节点使用信息">
               <UIcon
-                name="i-lucide:activity"
+                name="i-lucide-activity"
                 class="size-5 cursor-pointer text-muted hover:text-highlighted"
                 @click="nodeAnalytics(account)"
               />

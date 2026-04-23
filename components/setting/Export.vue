@@ -1,8 +1,9 @@
 <template>
-  <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'p-5' }">
+  <UCard variant="outline" :ui="dashboardCardUi">
     <template #header>
-      <h3 class="text-xl font-semibold text-highlighted">导出选项</h3>
-      <p class="mt-2 text-sm text-muted">配置文章的导出选项</p>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Export Options</p>
+      <h3 class="mt-1 text-base font-semibold text-highlighted">导出选项</h3>
+      <p class="mt-1 text-sm text-muted">配置文章的导出选项</p>
     </template>
 
     <div class="flex flex-col space-y-5">
@@ -92,6 +93,7 @@
 
 <script setup lang="ts">
 import type { Preferences } from '~/types/preferences';
+import { dashboardCardUi } from '~/utils/dashboard-ui';
 
 const preferences: Ref<Preferences> = usePreferences() as unknown as Ref<Preferences>;
 

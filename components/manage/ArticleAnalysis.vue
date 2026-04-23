@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import useAiAnalysis from '~/composables/useAiAnalysis';
+import { dashboardCardUi, dashboardToolbarUi } from '~/utils/dashboard-ui';
 
 const urlInput = ref('');
 const { loading, analyzing, error, results, hasResults, resultMap, loadResult, analyze, reset } = useAiAnalysis();
@@ -40,46 +41,49 @@ function formatResult(type: string, result: Record<string, unknown>): string {
 </script>
 
 <template>
-  <div>
-    <div class="flex items-center gap-2 mb-4">
-      <UInput
-        v-model="urlInput"
-        placeholder="输入文章 URL"
-        class="flex-1"
-        size="sm"
-        @keydown.enter="onQuery"
-      />
-      <UButton size="sm" :loading="loading" @click="onQuery">
-        查询结果
-      </UButton>
-      <UButton size="sm" color="green" :loading="analyzing" @click="onAnalyze(false)">
-        分析
-      </UButton>
-      <UButton size="sm" color="orange" variant="outline" :loading="analyzing" @click="onAnalyze(true)">
-        重新分析
-      </UButton>
-    </div>
+  <div class="space-y-4">
+    <UDashboardToolbar :ui="dashboardToolbarUi">
+      <template #left>
+        <UInput
+          v-model="urlInput"
+          placeholder="输入文章 URL"
+          class="w-full sm:min-w-96 sm:flex-1"
+          size="sm"
+          icon="i-lucide-link"
+          @keydown.enter="onQuery"
+        />
+      </template>
+      <template #right>
+        <UButton size="sm" color="neutral" variant="soft" :loading="loading" @click="onQuery">
+          查询结果
+        </UButton>
+        <UButton size="sm" color="primary" :loading="analyzing" @click="onAnalyze(false)">
+          分析
+        </UButton>
+        <UButton size="sm" color="warning" variant="soft" :loading="analyzing" @click="onAnalyze(true)">
+          重新分析
+        </UButton>
+      </template>
+    </UDashboardToolbar>
 
-    <div v-if="error" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded text-sm">
-      {{ error }}
-    </div>
+    <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
 
-    <div v-if="!hasResults && !loading && !analyzing && !error" class="text-center py-8 text-gray-400">
-      <UIcon name="i-lucide:brain" class="text-4xl mb-2" />
+    <div v-if="!hasResults && !loading && !analyzing && !error" class="py-8 text-center text-muted">
+      <UIcon name="i-lucide-brain" class="mb-2 text-4xl" />
       <p>输入文章 URL 查询或触发 AI 分析</p>
     </div>
 
     <div v-if="hasResults" class="space-y-4">
-      <UCard v-for="item in results" :key="item.type">
+      <UCard v-for="item in results" :key="item.type" variant="outline" :ui="dashboardCardUi">
         <template #header>
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <UBadge color="blue" variant="subtle">{{ analysisLabels[item.type] || item.type }}</UBadge>
-              <span v-if="item.model" class="text-xs text-gray-400">{{ item.model }}</span>
+              <UBadge color="primary" variant="subtle">{{ analysisLabels[item.type] || item.type }}</UBadge>
+              <span v-if="item.model" class="text-xs text-muted">{{ item.model }}</span>
             </div>
-            <div class="flex items-center gap-2 text-xs text-gray-400">
+            <div class="flex items-center gap-2 text-xs text-muted">
               <span v-if="item.tokensUsed">{{ item.tokensUsed }} tokens</span>
-              <UBadge v-if="item.skipped" color="yellow" variant="subtle" size="xs">cached</UBadge>
+              <UBadge v-if="item.skipped" color="warning" variant="subtle" size="xs">cached</UBadge>
             </div>
           </div>
         </template>
@@ -87,7 +91,7 @@ function formatResult(type: string, result: Record<string, unknown>): string {
         <div v-if="item.type === 'summary'" class="space-y-2">
           <p class="text-sm">{{ (item.result as any).summary }}</p>
           <div v-if="(item.result as any).keywords" class="flex flex-wrap gap-1">
-            <UBadge v-for="kw in (item.result as any).keywords" :key="kw" variant="subtle" color="gray" size="xs">
+            <UBadge v-for="kw in (item.result as any).keywords" :key="kw" variant="subtle" color="neutral" size="xs">
               {{ kw }}
             </UBadge>
           </div>
@@ -95,13 +99,13 @@ function formatResult(type: string, result: Record<string, unknown>): string {
 
         <div v-else-if="item.type === 'classification'" class="space-y-2">
           <div class="flex items-center gap-2">
-            <UBadge color="green" variant="solid">{{ (item.result as any).category }}</UBadge>
+            <UBadge color="success" variant="solid">{{ (item.result as any).category }}</UBadge>
           </div>
-          <p v-if="(item.result as any).topic" class="text-sm text-gray-600 dark:text-gray-400">
+          <p v-if="(item.result as any).topic" class="text-sm text-muted">
             {{ (item.result as any).topic }}
           </p>
           <div v-if="(item.result as any).tags" class="flex flex-wrap gap-1">
-            <UBadge v-for="tag in (item.result as any).tags" :key="tag" variant="subtle" color="purple" size="xs">
+            <UBadge v-for="tag in (item.result as any).tags" :key="tag" variant="subtle" color="secondary" size="xs">
               {{ tag }}
             </UBadge>
           </div>
@@ -113,7 +117,7 @@ function formatResult(type: string, result: Record<string, unknown>): string {
             <span>可读性: <strong>{{ (item.result as any).readability }}</strong>/10</span>
             <span>质量: <strong>{{ (item.result as any).quality }}</strong>/10</span>
           </div>
-          <p v-if="(item.result as any).analysis" class="text-sm text-gray-600 dark:text-gray-400">
+          <p v-if="(item.result as any).analysis" class="text-sm text-muted">
             {{ (item.result as any).analysis }}
           </p>
         </div>

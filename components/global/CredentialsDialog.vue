@@ -1,69 +1,71 @@
 <template>
   <USlideover v-model:open="open" :ui="{ content: 'max-w-[500px]' }">
     <template #content>
-      <UCard class="flex flex-col flex-1"
-        :ui="{ body: { base: 'flex-1' }, ring: '', divide: 'divide-y divide-gray-100 dark:divide-gray-800' }">
+      <UCard
+        class="flex flex-1 flex-col"
+        :ui="{ root: 'h-full rounded-none', body: 'flex-1 overflow-hidden p-4 sm:p-5' }"
+      >
         <template #header>
-          <div class="flex justify-between items-center">
-            <h2 class="font-bold text-2xl">抓取 Credentials</h2>
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-highlighted">抓取 Credentials</h2>
           </div>
         </template>
 
         <div>
           <UTabs :items="tabs" value-key="key" default-value="wxdown"
-            :ui="{ list: { marker: { background: 'bg-blue-500 text-white' }, tab: { active: 'text-white' } } }">
+            :ui="dashboardTabsUi">
             <template #content="{ item }">
               <div v-if="item.key === 'wxdown'" class="space-y-5">
                 <p class="flex items-center text-sm">
-                  <span class="text-rose-500 font-semibold">所需软件：</span>
-                  <UButton @click="downloadProgram" variant="ghost" color="gray">去下载 wxdown-service 程序
-                    <UIcon name="i-lucide:arrow-up-right" class="size-5" />
+                  <span class="font-semibold text-error">所需软件：</span>
+                  <UButton @click="downloadProgram" variant="ghost" color="neutral">去下载 wxdown-service 程序
+                    <UIcon name="i-lucide-arrow-up-right" class="size-5" />
                   </UButton>
                 </p>
-                <div class="flex justify-between items-center gap-3">
-                  <UInput class="flex-1" color="gray" type="url" v-model="wsURL" :disabled="monitoring || wsMonitoring"
+                <div class="flex items-center justify-between gap-3">
+                  <UInput class="flex-1" color="neutral" type="url" v-model="wsURL" :disabled="monitoring || wsMonitoring"
                     placeholder="请输入 ws 监听地址" />
-                  <UButton v-if="!wsMonitoring" :disabled="!wsURL || monitoring" color="blue"
+                  <UButton v-if="!wsMonitoring" :disabled="!wsURL || monitoring" color="primary"
                     @click="startListenService(true)">
                     开始监控
                   </UButton>
-                  <UButton v-else icon="i-line-md:loading-twotone-loop" color="green" @click="stopListenService">
+                  <UButton v-else icon="i-line-md:loading-twotone-loop" color="success" @click="stopListenService">
                     监控中，结束监控</UButton>
                 </div>
               </div>
               <div v-if="item.key === 'mitmproxy'">
                 <p class="flex items-center text-sm">
-                  <span class="text-rose-500 font-semibold">所需软件：</span>
-                  <UButton @click="downloadPlugin" variant="ghost" color="gray">去下载 mitmproxy 插件
-                    <UIcon name="i-lucide:arrow-up-right" class="size-5" />
+                  <span class="font-semibold text-error">所需软件：</span>
+                  <UButton @click="downloadPlugin" variant="ghost" color="neutral">去下载 mitmproxy 插件
+                    <UIcon name="i-lucide-arrow-up-right" class="size-5" />
                   </UButton>
                 </p>
-                <div class="text-sm my-5">
-                  <p class="flex justify-between items-end">执行以下命令启动 mitmproxy 服务并加载 credential.py 插件：</p>
-                  <p class="flex justify-between items-center bg-black text-white p-2 my-2 rounded-md">
+                <div class="my-5 text-sm">
+                  <p class="flex items-end justify-between">执行以下命令启动 mitmproxy 服务并加载 credential.py 插件：</p>
+                  <p class="my-2 flex items-center justify-between rounded-md bg-inverted p-2 text-inverted">
                     <code>mitmdump -s credential.py -q</code>
-                    <UIcon v-if="copied" name="i-lucide:copy-check" />
-                    <UIcon v-else name="i-lucide:copy" class="cursor-pointer"
+                    <UIcon v-if="copied" name="i-lucide-copy-check" />
+                    <UIcon v-else name="i-lucide-copy" class="cursor-pointer"
                       @click="copy('mitmdump -s credential.py -q')" />
                   </p>
                 </div>
-                <div class="flex justify-between items-center gap-3">
-                  <UInput class="flex-1" color="gray" v-model="apiKey" :disabled="authorized || wsMonitoring"
+                <div class="flex items-center justify-between gap-3">
+                  <UInput class="flex-1" color="neutral" v-model="apiKey" :disabled="authorized || wsMonitoring"
                     placeholder="请输入API Key" />
-                  <UButton class="px-5" color="blue" :loading="authorizeBtnLoading"
+                  <UButton class="px-5" color="primary" :loading="authorizeBtnLoading"
                     :disabled="!apiKey || authorized || wsMonitoring || monitoring" @click="authorize">认证</UButton>
 
-                  <UButton v-if="!monitoring" :disabled="!authorized || wsMonitoring" color="blue" @click="start">开始监控
+                  <UButton v-if="!monitoring" :disabled="!authorized || wsMonitoring" color="primary" @click="start">开始监控
                   </UButton>
-                  <UButton v-else icon="i-line-md:loading-twotone-loop" color="green" @click="stop">监控中，结束监控</UButton>
+                  <UButton v-else icon="i-line-md:loading-twotone-loop" color="success" @click="stop">监控中，结束监控</UButton>
                 </div>
               </div>
             </template>
           </UTabs>
-          <ul class="flex flex-col mt-3 p-1 gap-4 overflow-y-scroll h-[calc(100vh-20rem)] no-scrollbar">
+          <ul class="no-scrollbar mt-3 flex h-[calc(100vh-20rem)] flex-col gap-3 overflow-y-scroll p-1">
             <li v-for="credential in credentials" :key="credential.biz"
-              class="relative flex items-center border rounded-md hover:ring ring-blue-500 hover:shadow-md transition-all duration-300 p-3 space-x-5">
-              <div class="size-20 border rounded-full">
+              class="relative flex items-center space-x-5 rounded-lg border border-muted p-3 transition-colors hover:bg-elevated/50">
+              <div class="size-20 rounded-full border border-muted">
                 <img :src="credential.avatar" alt="" />
               </div>
               <div class="flex-1">
@@ -71,9 +73,9 @@
                 <p>fakeid: {{ credential.biz }}</p>
                 <p>获取时间: {{ credential.time }}</p>
                 <div class="flex items-center justify-between mt-4">
-                  <span v-if="credential.valid" class="font-sans font-bold text-green-500">有效</span>
-                  <span v-else class="font-sans font-bold text-rose-500">已过期</span>
-                  <UButton size="xs" :color="credential.added ? 'green' : 'blue'"
+                  <span v-if="credential.valid" class="font-sans font-bold text-success">有效</span>
+                  <span v-else class="font-sans font-bold text-error">已过期</span>
+                  <UButton size="xs" :color="credential.added ? 'success' : 'primary'"
                     :variant="credential.added ? 'soft' : 'solid'"
                     :disabled="credential.added || addingBiz === credential.biz" :loading="addingBiz === credential.biz"
                     @click="addAccount(credential)">
@@ -102,6 +104,7 @@ import toastFactory from '~/composables/toast';
 import useLoginCheck from '~/composables/useLoginCheck';
 import { CREDENTIAL_API_HOST, CREDENTIAL_LIVE_MINUTES, isDev } from '~/config';
 import type { ParsedCredential } from '~/types/credential';
+import { dashboardTabsUi } from '~/utils/dashboard-ui';
 
 export type CredentialState = 'active' | 'inactive' | 'warning';
 
@@ -113,7 +116,7 @@ const open = defineModel<boolean>('open', { default: false });
 const state = defineModel<CredentialState>('state', { default: 'inactive' });
 
 const pullArticleLoading = ref(false);
-async function pullData (fakeid: string) {
+async function pullData(fakeid: string) {
   pullArticleLoading.value = true;
   const articles = await getArticleListWithCredential(fakeid);
   console.log(articles);
@@ -145,11 +148,11 @@ const knownAccounts = ref<ServerArticleAccountRow[]>([]);
 
 const addingBiz = ref<string | null>(null);
 
-function getKnownAccount (fakeid: string) {
+function getKnownAccount(fakeid: string) {
   return knownAccounts.value.find(item => item.fakeid === fakeid);
 }
 
-async function loadKnownAccounts () {
+async function loadKnownAccounts() {
   try {
     const response = await fetchServerArticleAccounts();
     knownAccounts.value = response.accounts;
@@ -158,7 +161,7 @@ async function loadKnownAccounts () {
   }
 }
 
-function refreshCredentialAddedState () {
+function refreshCredentialAddedState() {
   credentials.value.forEach(credential => {
     credential.added = Boolean(getKnownAccount(credential.biz));
   });
@@ -194,7 +197,7 @@ let manulStopped = false;
 let listenRetryTimer: number | null = null;
 const monitoring = ref(JSON.parse(localStorage.getItem('auto-detect-credentials:monitoring') as string) || false);
 
-function start () {
+function start() {
   monitoring.value = true;
   const oldTimer = localStorage.getItem('auto-detect-credentials:monitoring-timer');
   if (oldTimer) {
@@ -207,14 +210,14 @@ function start () {
   localStorage.setItem('auto-detect-credentials:monitoring', 'true');
   localStorage.setItem('auto-detect-credentials:monitoring-timer', timer.toString());
 }
-function stop () {
+function stop() {
   monitoring.value = false;
   localStorage.setItem('auto-detect-credentials:monitoring', 'false');
   window.clearInterval(timer);
 }
 
 // 监听服务重试机制
-function scheduleListenRetry () {
+function scheduleListenRetry() {
   if (listenRetryTimer) {
     window.clearTimeout(listenRetryTimer);
   }
@@ -228,7 +231,7 @@ function scheduleListenRetry () {
 }
 
 // 清除重试定时器
-function clearRetryTimer () {
+function clearRetryTimer() {
   if (listenRetryTimer) {
     window.clearTimeout(listenRetryTimer);
     listenRetryTimer = null;
@@ -248,7 +251,7 @@ onUnmounted(() => {
 });
 
 // 下载 credential.py 插件
-async function downloadPlugin () {
+async function downloadPlugin() {
   const link = document.createElement('a');
   link.href = '/plugins/credential.py';
   link.download = 'credential.py';
@@ -256,7 +259,7 @@ async function downloadPlugin () {
 }
 
 // 下载 wxdown-service 程序
-async function downloadProgram () {
+async function downloadProgram() {
   const link = document.createElement('a');
   link.target = '_blank';
   link.href = 'https://github.com/wechat-article/wxdown-service/releases';
@@ -269,7 +272,7 @@ const authorizeBtnLoading = ref(false);
 const authorized = ref(false);
 
 // 认证
-async function authorize () {
+async function authorize() {
   try {
     authorizeBtnLoading.value = true;
     const response = await fetch(`${CREDENTIAL_API_HOST}/authorize`, {
@@ -300,7 +303,7 @@ async function authorize () {
 }
 
 // 获取数据
-async function fetchCredentials () {
+async function fetchCredentials() {
   let result: Credential[] = [];
   try {
     const response = await fetch(`${CREDENTIAL_API_HOST}/credentials`, {
@@ -366,7 +369,7 @@ const wsMonitoring = ref(false);
 let _ws: WebSocket | null = null;
 
 // 启动监听服务
-async function startListenService (isManual = false) {
+async function startListenService(isManual = false) {
   const url = wsURL.value.trim();
   if (!url) {
     return;
@@ -434,7 +437,7 @@ async function startListenService (isManual = false) {
 }
 
 // 停止监听服务
-async function stopListenService () {
+async function stopListenService() {
   manulStopped = true;
   if (_ws) {
     _ws.close();
@@ -442,7 +445,7 @@ async function stopListenService () {
   clearRetryTimer();
 }
 
-async function addAccount (credential: ParsedCredential) {
+async function addAccount(credential: ParsedCredential) {
   if (credential.added || addingBiz.value === credential.biz) {
     return;
   }
@@ -493,7 +496,7 @@ watchEffect(() => {
 });
 
 const copied = ref(false);
-function copy (text: string) {
+function copy(text: string) {
   navigator.clipboard.writeText(text);
   copied.value = true;
   setTimeout(() => {

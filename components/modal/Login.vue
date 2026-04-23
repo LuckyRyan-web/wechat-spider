@@ -133,8 +133,8 @@ async function bizLogin() {
           <UButton
             square
             variant="link"
-            color="gray"
-            icon="i-lucide:x"
+            color="neutral"
+            icon="i-lucide-x"
             class="absolute right-3 top-3"
             @click="closeModal"
           />
@@ -142,8 +142,8 @@ async function bizLogin() {
 
         <!-- 二维码图片展示区 -->
         <div class="flex flex-col justify-center items-center mx-auto size-80">
-          <UIcon v-if="loading" name="i-lucide:loader" :size="28" class="animate-spin text-slate-500" />
-          <p v-if="msg" class="text-rose-500">{{ msg }}</p>
+          <UIcon v-if="loading" name="i-lucide-loader" :size="28" class="animate-spin text-muted" />
+          <p v-if="msg" class="text-error">{{ msg }}</p>
           <img v-if="qrcodeSrc" :src="qrcodeSrc" alt="" class="w-full rounded-md" />
         </div>
       </UCard>

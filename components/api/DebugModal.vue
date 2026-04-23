@@ -2,6 +2,7 @@
 import type { FormError } from '#ui/types';
 import CodeSegment from '~/components/api/CodeSegment.vue';
 import { apis } from '~/config/public-apis';
+import { dashboardCardUi } from '~/utils/dashboard-ui';
 
 interface Props {
   initialSelected: string;
@@ -91,7 +92,7 @@ function submit() {
 <template>
   <div>
     <UTooltip text="在线调试" :content="{ side: 'top' }">
-      <UButton color="primary" variant="ghost" square icon="i-lucide:bug-play" @click="onOpen"></UButton>
+      <UButton color="primary" variant="ghost" square icon="i-lucide-bug-play" @click="onOpen"></UButton>
     </UTooltip>
 
     <USlideover v-model:open="isOpen" :ui="{ content: 'max-w-[800px]' }">
@@ -100,11 +101,12 @@ function submit() {
           class="flex flex-col flex-1"
           :ui="{
             root: 'h-full rounded-none',
-            body: 'h-[calc(100vh-72px)] overflow-y-auto',
+            header: dashboardCardUi.header,
+            body: 'h-[calc(100vh-72px)] overflow-y-auto p-4 sm:p-5',
           }"
         >
           <template #header>
-            <h1 class="text-2xl font-semibold text-highlighted">在线接口调试工具</h1>
+            <h1 class="text-base font-semibold text-highlighted">在线接口调试工具</h1>
           </template>
 
         <div class="space-y-5">
@@ -149,14 +151,14 @@ function submit() {
           <div class="space-y-5">
             <div>
               <p class="mb-2 font-semibold text-highlighted">请求 URL:</p>
-              <p class="rounded-xl border border-muted bg-elevated p-3 font-mono text-sm">
+              <p class="rounded-lg border border-muted bg-elevated p-3 font-mono text-sm">
                 <span class="text-muted">{{ host }}</span>
                 <span class="font-semibold">{{ selectedApi.url }}</span>
               </p>
             </div>
             <div>
               <p class="mb-2 font-semibold text-highlighted">请求方式:</p>
-              <p class="w-fit rounded-xl border border-muted bg-elevated p-3 font-mono text-sm">{{ selectedApi.method }}</p>
+              <p class="w-fit rounded-lg border border-muted bg-elevated p-3 font-mono text-sm">{{ selectedApi.method }}</p>
             </div>
             <div>
               <p class="mb-2 font-semibold text-highlighted">参数:</p>
@@ -179,7 +181,7 @@ function submit() {
             </div>
           </div>
           <div v-if="hasResponse">
-            <h3 class="text-2xl font-bold text-highlighted">响应</h3>
+            <h3 class="text-base font-semibold text-highlighted">响应</h3>
             <CodeSegment :code="resp!" :lang="typeof resp === 'object' ? 'json' : 'xml'" />
           </div>
         </div>

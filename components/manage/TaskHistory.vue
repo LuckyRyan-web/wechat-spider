@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
+import { dashboardStatCardClass, dashboardTableCardUi, dashboardToolbarUi } from '~/utils/dashboard-ui';
 import {
   type ColumnVisibilityState,
   createColumnVisibilityState,
@@ -111,56 +112,64 @@ onMounted(() => loadTasks());
 
 <template>
   <div>
-    <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'p-0' }">
+    <UCard variant="outline" :ui="dashboardTableCardUi">
       <template #header>
-        <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+        <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Task Timeline</p>
-            <h3 class="mt-2 text-lg font-semibold text-highlighted">爬取与分析任务历史</h3>
-            <p class="mt-2 text-sm text-muted">快速查看最近一次执行的状态、时间区间和结果摘要。</p>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Task Timeline</p>
+            <h3 class="mt-1 text-base font-semibold text-highlighted">爬取与分析任务历史</h3>
+            <p class="mt-1 text-sm text-muted">快速查看最近一次执行的状态、时间区间和结果摘要。</p>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-3">
-            <div class="rounded-2xl border border-muted bg-elevated/50 px-4 py-3">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Completed</p>
+            <div :class="dashboardStatCardClass">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Completed</p>
               <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ completedCount }}</p>
             </div>
-            <div class="rounded-2xl border border-muted bg-elevated/50 px-4 py-3">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Running</p>
+            <div :class="dashboardStatCardClass">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Running</p>
               <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ runningCount }}</p>
             </div>
-            <div class="rounded-2xl border border-muted bg-elevated/50 px-4 py-3">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Failed</p>
+            <div :class="dashboardStatCardClass">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Failed</p>
               <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ failedCount }}</p>
             </div>
           </div>
         </div>
       </template>
 
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-muted px-5 py-4">
-        <div class="flex items-center gap-2">
+      <UDashboardToolbar :ui="dashboardToolbarUi">
+        <template #left>
           <span class="text-sm text-muted">类型筛选:</span>
           <UButton
             v-for="opt in typeOptions"
             :key="opt.value"
-            size="xs"
+            size="sm"
             color="neutral"
             :variant="filterType === opt.value ? 'solid' : 'ghost'"
             @click="filterType = opt.value"
           >
             {{ opt.label }}
           </UButton>
-        </div>
-        <div class="flex items-center gap-2">
+        </template>
+        <template #right>
           <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
-          <UButton icon="i-lucide:refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" @click="loadTasks">
+          <UButton
+            icon="i-lucide-refresh-cw"
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            :loading="loading"
+            @click="loadTasks"
+          >
             刷新
           </UButton>
-        </div>
-      </div>
+        </template>
+      </UDashboardToolbar>
 
-      <div class="p-4">
+      <div class="min-h-0 flex-1 overflow-auto">
         <UTable
+          sticky
           :columns="visibleColumns"
           :rows="tasks"
           :loading="loading"

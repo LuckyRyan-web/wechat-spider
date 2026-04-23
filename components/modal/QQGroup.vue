@@ -14,8 +14,8 @@ function onClose() {
       <UCard>
         <template #header>
           <h2 class="text-lg font-semibold">加入 QQ 群</h2>
-          <UButton square variant="link" color="gray" class="absolute right-3 top-3" @click="onClose">
-            <UIcon name="i-lucide:x" class="size-6" />
+          <UButton square variant="link" color="neutral" class="absolute right-3 top-3" @click="onClose">
+            <UIcon name="i-lucide-x" class="size-6" />
           </UButton>
         </template>
 

@@ -18,6 +18,12 @@ import {
 import HtmlRenderer from '~/components/preview/HtmlRenderer.vue';
 import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
+import {
+  dashboardIntroClass,
+  dashboardStatCardClass,
+  dashboardTableCardUi,
+  dashboardToolbarUi,
+} from '~/utils/dashboard-ui';
 import { CrawledHtmlDownloader } from '~/utils/download/CrawledHtmlDownloader';
 import { CrawledHtmlExporter } from '~/utils/download/CrawledHtmlExporter';
 import { CrawledMarkdownExporter, type CrawledMarkdownExportMode } from '~/utils/download/CrawledMarkdownExporter';
@@ -563,151 +569,139 @@ onMounted(() => {
 
 <template>
   <div>
-    <div class="flex flex-col gap-4">
-      <UCard variant="subtle" :ui="{ root: 'rounded-3xl', body: 'p-5 lg:p-6' }">
-        <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Synced Library</p>
-            <h2 class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">已同步文章目录与缓存状态</h2>
-            <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
-              从本地 SQLite 目录筛选文章，批量补齐正文 HTML、导出 Markdown / HTML / PDF，并查看 AI 分析结果。
-            </p>
-          </div>
-
-          <div class="flex flex-wrap gap-2 xl:justify-end">
-            <UBadge color="neutral" variant="soft" size="lg">公众号: {{ selectedAccountLabel }}</UBadge>
-            <UBadge color="neutral" variant="soft" size="lg">已选: {{ selectedArticles.length }} 篇</UBadge>
-            <UBadge color="primary" variant="subtle" size="lg">当前结果: {{ total }} 篇</UBadge>
-          </div>
+    <div class="flex min-h-0 flex-1 flex-col gap-4">
+      <section :class="dashboardIntroClass">
+        <p class="max-w-3xl text-sm text-muted">
+          从本地 SQLite 目录筛选文章，批量补齐正文 HTML、导出 Markdown / HTML / PDF，并查看 AI 分析结果。
+        </p>
+        <div class="flex flex-wrap gap-2 lg:justify-end">
+          <UBadge color="neutral" variant="soft">公众号: {{ selectedAccountLabel }}</UBadge>
+          <UBadge color="neutral" variant="soft">已选 {{ selectedArticles.length }} 篇</UBadge>
+          <UBadge color="primary" variant="subtle">当前结果 {{ total }} 篇</UBadge>
         </div>
+      </section>
 
-        <div class="mt-5 grid gap-3 md:grid-cols-3">
-          <div class="rounded-2xl border border-muted bg-default/70 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Cached HTML</p>
-            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ currentPageCachedCount }}</p>
-            <p class="mt-2 text-sm text-muted">当前页已缓存正文 HTML 的文章数量</p>
-          </div>
-          <div class="rounded-2xl border border-muted bg-default/70 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Analyzed</p>
-            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ currentPageAnalyzedCount }}</p>
-            <p class="mt-2 text-sm text-muted">当前页已有 AI 分析结果的文章数量</p>
-          </div>
-          <div class="rounded-2xl border border-muted bg-default/70 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Missing HTML</p>
-            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ selectedContentNotDownloadedCount }}</p>
-            <p class="mt-2 text-sm text-muted">当前选中但尚未缓存正文 HTML 的文章数量</p>
-          </div>
+      <section class="grid gap-3 md:grid-cols-3">
+        <div :class="dashboardStatCardClass">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Cached HTML</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ currentPageCachedCount }}</p>
+          <p class="mt-1 text-xs text-muted">当前页正文缓存</p>
         </div>
-      </UCard>
+        <div :class="dashboardStatCardClass">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Analyzed</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ currentPageAnalyzedCount }}</p>
+          <p class="mt-1 text-xs text-muted">当前页 AI 分析</p>
+        </div>
+        <div :class="dashboardStatCardClass">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Missing HTML</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ selectedContentNotDownloadedCount }}</p>
+          <p class="mt-1 text-xs text-muted">已选文章缺失正文</p>
+        </div>
+      </section>
 
-      <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'px-5 py-4' }">
-        <template #header>
-          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Filters & Actions</p>
-          <h3 class="mt-2 text-lg font-semibold text-highlighted">筛选与批量操作</h3>
+      <UDashboardToolbar :ui="dashboardToolbarUi">
+        <template #left>
+          <USelectMenu
+            v-model="selectedFakeid"
+            :items="accountOptions"
+            value-key="value"
+            label-key="label"
+            :search-input="false"
+            placeholder="全部公众号"
+            class="w-full sm:w-56"
+            size="sm"
+            :loading="accountsLoading"
+          />
+          <USelectMenu
+            v-model="selectedHtmlStatus"
+            :items="htmlStatusOptions"
+            value-key="value"
+            label-key="label"
+            :search-input="false"
+            class="w-full sm:w-36"
+            size="sm"
+          />
+          <USelectMenu
+            v-model="selectedAnalysisStatus"
+            :items="analysisStatusOptions"
+            value-key="value"
+            label-key="label"
+            :search-input="false"
+            class="w-full sm:w-36"
+            size="sm"
+          />
         </template>
 
-        <div class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-4">
-            <div class="flex flex-wrap items-center gap-3">
-              <USelectMenu
-                v-model="selectedFakeid"
-                :items="accountOptions"
-                value-key="value"
-                label-key="label"
-                :search-input="false"
-                placeholder="全部公众号"
-                class="w-56"
-                size="sm"
-                :loading="accountsLoading"
-              />
-              <USelectMenu
-                v-model="selectedHtmlStatus"
-                :items="htmlStatusOptions"
-                value-key="value"
-                label-key="label"
-                :search-input="false"
-                class="w-36"
-                size="sm"
-              />
-              <USelectMenu
-                v-model="selectedAnalysisStatus"
-                :items="analysisStatusOptions"
-                value-key="value"
-                label-key="label"
-                :search-input="false"
-                class="w-32"
-                size="sm"
-              />
-            </div>
+        <template #right>
+          <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
+          <UButton
+            v-if="selectedMissingHtmlArticles.length > 0"
+            color="primary"
+            variant="soft"
+            size="sm"
+            icon="i-lucide-download"
+            :disabled="loading || markdownExporting"
+            :loading="htmlDownloading"
+            @click="downloadSelectedMissingHtml"
+          >
+            {{ htmlDownloadLabel }}
+          </UButton>
+          <ButtonGroup
+            :items="[
+              { label: 'HTML', event: 'export-html' },
+              { label: 'PDF', event: 'export-pdf' },
+              { label: 'Markdown', event: 'export-markdown' },
+              { label: 'Markdown + 图片资源', event: 'export-markdown-local' },
+            ]"
+            @export-html="exportSelectedHtml"
+            @export-pdf="exportSelectedPdf"
+            @export-markdown="exportSelectedMarkdown('remote')"
+            @export-markdown-local="exportSelectedMarkdown('local')"
+          >
+            <UButton
+              color="neutral"
+              variant="solid"
+              size="sm"
+              icon="i-lucide-download"
+              :disabled="selectedArticles.length === 0 || loading || htmlDownloading"
+              :loading="markdownExporting"
+              :label="markdownExportLabel"
+              trailing-icon="i-heroicons-chevron-down-20-solid"
+            />
+          </ButtonGroup>
+          <UButton
+            color="error"
+            variant="soft"
+            size="sm"
+            icon="i-lucide-trash-2"
+            :disabled="selectedArticles.length === 0 || loading || htmlDownloading"
+            :loading="bulkDeleting"
+            @click="deleteSelectedArticles"
+          >
+            删除所选
+          </UButton>
+          <UButton
+            icon="i-lucide-refresh-cw"
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            :loading="loading"
+            @click="loadArticles"
+          >
+            刷新
+          </UButton>
+        </template>
+      </UDashboardToolbar>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
-              <UButton
-                v-if="selectedMissingHtmlArticles.length > 0"
-                color="primary"
-                variant="soft"
-                size="xs"
-                icon="i-lucide:download"
-                :disabled="loading || markdownExporting"
-                :loading="htmlDownloading"
-                @click="downloadSelectedMissingHtml"
-              >
-                {{ htmlDownloadLabel }}
-              </UButton>
-              <ButtonGroup
-                :items="[
-                  { label: 'HTML', event: 'export-html' },
-                  { label: 'PDF', event: 'export-pdf' },
-                  { label: 'Markdown', event: 'export-markdown' },
-                  { label: 'Markdown + 图片资源', event: 'export-markdown-local' },
-                ]"
-                @export-html="exportSelectedHtml"
-                @export-pdf="exportSelectedPdf"
-                @export-markdown="exportSelectedMarkdown('remote')"
-                @export-markdown-local="exportSelectedMarkdown('local')"
-              >
-                <UButton
-                  color="neutral"
-                  variant="solid"
-                  size="xs"
-                  icon="i-lucide:download"
-                  :disabled="selectedArticles.length === 0 || loading || htmlDownloading"
-                  :loading="markdownExporting"
-                  :label="markdownExportLabel"
-                  trailing-icon="i-heroicons-chevron-down-20-solid"
-                />
-              </ButtonGroup>
-              <UButton
-                color="error"
-                variant="soft"
-                size="xs"
-                icon="i-lucide:trash-2"
-                :disabled="selectedArticles.length === 0 || loading || htmlDownloading"
-                :loading="bulkDeleting"
-                @click="deleteSelectedArticles"
-              >
-                删除所选
-              </UButton>
-              <UButton icon="i-lucide:refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" @click="loadArticles">
-                刷新
-              </UButton>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-3 text-sm">
-            <span class="text-muted">共 {{ total }} 篇已同步文章</span>
-            <span v-if="selectedArticles.length > 0" class="font-medium text-error">已选 {{ selectedArticles.length }} 篇</span>
-          </div>
-        </div>
-      </UCard>
-
-      <UCard
-        variant="outline"
-        :ui="{ root: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl', header: 'px-5 py-4', body: 'min-h-0 flex-1 p-4', footer: 'px-4 py-4' }"
-      >
+      <UCard variant="outline" :ui="dashboardTableCardUi">
         <template #header>
-          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Article Inventory</p>
-          <h3 class="mt-2 text-lg font-semibold text-highlighted">同步文章列表</h3>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Article Inventory</p>
+              <h3 class="mt-1 text-base font-semibold text-highlighted">同步文章列表</h3>
+            </div>
+            <span class="text-sm text-muted">共 {{ total }} 篇</span>
+          </div>
         </template>
 
         <div class="min-h-0 flex-1 overflow-auto">
@@ -718,6 +712,7 @@ onMounted(() => {
             :rows="articles"
             :loading="loading"
             :empty-state="{ icon: 'i-lucide:file-text', label: '暂无已同步文章目录' }"
+            sticky
           >
             <template #title-data="{ row }">
               <div class="max-w-md">
@@ -739,7 +734,7 @@ onMounted(() => {
                   v-if="!row.has_html"
                   size="2xs"
                   variant="ghost"
-                  icon="i-lucide:download"
+                  icon="i-lucide-download"
                   :loading="isArticleHtmlDownloading(row.link)"
                   :disabled="htmlDownloading && !isArticleHtmlDownloading(row.link)"
                   @click="downloadMissingHtml([row])"
@@ -762,7 +757,7 @@ onMounted(() => {
                   size="xs"
                   variant="ghost"
                   color="neutral"
-                  icon="i-lucide:eye"
+                  icon="i-lucide-eye"
                   @click="previewArticle(row)"
                 >
                   预览
@@ -771,7 +766,7 @@ onMounted(() => {
                   size="xs"
                   variant="ghost"
                   color="primary"
-                  icon="i-lucide:brain"
+                  icon="i-lucide-brain"
                   @click="viewAnalysis(row)"
                 >
                   分析
@@ -780,7 +775,7 @@ onMounted(() => {
                   size="xs"
                   variant="ghost"
                   color="neutral"
-                  icon="i-lucide:external-link"
+                  icon="i-lucide-external-link"
                   :to="row.link"
                   target="_blank"
                 >
@@ -790,7 +785,7 @@ onMounted(() => {
                   size="xs"
                   variant="ghost"
                   color="error"
-                  icon="i-lucide:trash-2"
+                  icon="i-lucide-trash-2"
                   :loading="deletingLinks.includes(row.link)"
                   :disabled="bulkDeleting || htmlDownloading"
                   @click="deleteArticle(row)"
@@ -804,13 +799,13 @@ onMounted(() => {
 
         <template v-if="totalPages > 1" #footer>
           <div class="flex items-center justify-center gap-2">
-          <UButton size="xs" color="neutral" variant="ghost" :disabled="page <= 1" @click="page--">
-            上一页
-          </UButton>
-          <span class="text-sm text-muted">{{ page }} / {{ totalPages }}</span>
-          <UButton size="xs" color="neutral" variant="ghost" :disabled="page >= totalPages" @click="page++">
-            下一页
-          </UButton>
+            <UButton size="xs" color="neutral" variant="ghost" :disabled="page <= 1" @click="page--">
+              上一页
+            </UButton>
+            <span class="text-sm text-muted">{{ page }} / {{ totalPages }}</span>
+            <UButton size="xs" color="neutral" variant="ghost" :disabled="page >= totalPages" @click="page++">
+              下一页
+            </UButton>
           </div>
         </template>
       </UCard>
