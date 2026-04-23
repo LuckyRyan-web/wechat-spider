@@ -1,98 +1,152 @@
 <template>
-  <USlideover v-model:open="open" :ui="{ content: 'max-w-[500px]' }">
-    <template #content>
-      <UCard
-        class="flex flex-1 flex-col"
-        :ui="{ root: 'h-full rounded-none', body: 'flex-1 overflow-hidden p-4 sm:p-5' }"
-      >
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h2 class="text-base font-semibold text-highlighted">抓取 Credentials</h2>
-          </div>
+    <USlideover v-model:open="open" :ui="{ content: 'max-w-[500px]' }">
+        <template #content>
+            <UCard
+                class="flex flex-1 flex-col"
+                :ui="{ root: 'h-full rounded-none', body: 'flex-1 overflow-hidden p-4 sm:p-5' }"
+            >
+                <template #header>
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-base font-semibold text-highlighted">抓取 Credentials</h2>
+                    </div>
+                </template>
+
+                <div>
+                    <UTabs :items="tabs" value-key="key" default-value="wxdown" :ui="dashboardTabsUi">
+                        <template #content="{ item }">
+                            <div v-if="item.key === 'wxdown'" class="space-y-5">
+                                <p class="flex items-center text-sm">
+                                    <span class="font-semibold text-error">所需软件：</span>
+                                    <UButton @click="downloadProgram" variant="ghost" color="neutral"
+                                        >去下载 wxdown-service 程序
+                                        <UIcon name="i-lucide-arrow-up-right" class="size-5" />
+                                    </UButton>
+                                </p>
+                                <div class="flex items-center justify-between gap-3">
+                                    <UInput
+                                        class="flex-1"
+                                        color="neutral"
+                                        type="url"
+                                        v-model="wsURL"
+                                        :disabled="monitoring || wsMonitoring"
+                                        placeholder="请输入 ws 监听地址"
+                                    />
+                                    <UButton
+                                        v-if="!wsMonitoring"
+                                        :disabled="!wsURL || monitoring"
+                                        color="primary"
+                                        @click="startListenService(true)"
+                                    >
+                                        开始监控
+                                    </UButton>
+                                    <UButton
+                                        v-else
+                                        icon="i-line-md:loading-twotone-loop"
+                                        color="success"
+                                        @click="stopListenService"
+                                    >
+                                        监控中，结束监控</UButton
+                                    >
+                                </div>
+                            </div>
+                            <div v-if="item.key === 'mitmproxy'">
+                                <p class="flex items-center text-sm">
+                                    <span class="font-semibold text-error">所需软件：</span>
+                                    <UButton @click="downloadPlugin" variant="ghost" color="neutral"
+                                        >去下载 mitmproxy 插件
+                                        <UIcon name="i-lucide-arrow-up-right" class="size-5" />
+                                    </UButton>
+                                </p>
+                                <div class="my-5 text-sm">
+                                    <p class="flex items-end justify-between">
+                                        执行以下命令启动 mitmproxy 服务并加载 credential.py 插件：
+                                    </p>
+                                    <p
+                                        class="my-2 flex items-center justify-between rounded-md bg-inverted p-2 text-inverted"
+                                    >
+                                        <code>mitmdump -s credential.py -q</code>
+                                        <UIcon v-if="copied" name="i-lucide-copy-check" />
+                                        <UIcon
+                                            v-else
+                                            name="i-lucide-copy"
+                                            class="cursor-pointer"
+                                            @click="copy('mitmdump -s credential.py -q')"
+                                        />
+                                    </p>
+                                </div>
+                                <div class="flex items-center justify-between gap-3">
+                                    <UInput
+                                        class="flex-1"
+                                        color="neutral"
+                                        v-model="apiKey"
+                                        :disabled="authorized || wsMonitoring"
+                                        placeholder="请输入API Key"
+                                    />
+                                    <UButton
+                                        class="px-5"
+                                        color="primary"
+                                        :loading="authorizeBtnLoading"
+                                        :disabled="!apiKey || authorized || wsMonitoring || monitoring"
+                                        @click="authorize"
+                                        >认证</UButton
+                                    >
+
+                                    <UButton
+                                        v-if="!monitoring"
+                                        :disabled="!authorized || wsMonitoring"
+                                        color="primary"
+                                        @click="start"
+                                        >开始监控
+                                    </UButton>
+                                    <UButton v-else icon="i-line-md:loading-twotone-loop" color="success" @click="stop"
+                                        >监控中，结束监控</UButton
+                                    >
+                                </div>
+                            </div>
+                        </template>
+                    </UTabs>
+                    <ul class="no-scrollbar mt-3 flex h-[calc(100vh-20rem)] flex-col gap-3 overflow-y-scroll p-1">
+                        <li
+                            v-for="credential in credentials"
+                            :key="credential.biz"
+                            class="relative flex items-center space-x-5 rounded-lg border border-muted p-3 transition-colors hover:bg-elevated/50"
+                        >
+                            <div class="size-20 rounded-full border border-muted">
+                                <img :src="credential.avatar" alt="" />
+                            </div>
+                            <div class="flex-1">
+                                <p>公众号名称：{{ credential.nickname || '--' }}</p>
+                                <p>fakeid: {{ credential.biz }}</p>
+                                <p>获取时间: {{ credential.time }}</p>
+                                <div class="flex items-center justify-between mt-4">
+                                    <span v-if="credential.valid" class="font-sans font-bold text-success">有效</span>
+                                    <span v-else class="font-sans font-bold text-error">已过期</span>
+                                    <UButton
+                                        size="xs"
+                                        :color="credential.added ? 'success' : 'primary'"
+                                        :variant="credential.added ? 'soft' : 'solid'"
+                                        :disabled="credential.added || addingBiz === credential.biz"
+                                        :loading="addingBiz === credential.biz"
+                                        @click="addAccount(credential)"
+                                    >
+                                        {{ credential.added ? '已添加' : '添加公众号' }}
+                                    </UButton>
+                                </div>
+                            </div>
+                            <UButton
+                                v-if="isDev"
+                                :loading="pullArticleLoading"
+                                class="absolute top-3 right-3"
+                                @click="pullData(credential.biz)"
+                            >
+                                拉取数据
+                            </UButton>
+                        </li>
+                    </ul>
+                </div>
+            </UCard>
         </template>
-
-        <div>
-          <UTabs :items="tabs" value-key="key" default-value="wxdown"
-            :ui="dashboardTabsUi">
-            <template #content="{ item }">
-              <div v-if="item.key === 'wxdown'" class="space-y-5">
-                <p class="flex items-center text-sm">
-                  <span class="font-semibold text-error">所需软件：</span>
-                  <UButton @click="downloadProgram" variant="ghost" color="neutral">去下载 wxdown-service 程序
-                    <UIcon name="i-lucide-arrow-up-right" class="size-5" />
-                  </UButton>
-                </p>
-                <div class="flex items-center justify-between gap-3">
-                  <UInput class="flex-1" color="neutral" type="url" v-model="wsURL" :disabled="monitoring || wsMonitoring"
-                    placeholder="请输入 ws 监听地址" />
-                  <UButton v-if="!wsMonitoring" :disabled="!wsURL || monitoring" color="primary"
-                    @click="startListenService(true)">
-                    开始监控
-                  </UButton>
-                  <UButton v-else icon="i-line-md:loading-twotone-loop" color="success" @click="stopListenService">
-                    监控中，结束监控</UButton>
-                </div>
-              </div>
-              <div v-if="item.key === 'mitmproxy'">
-                <p class="flex items-center text-sm">
-                  <span class="font-semibold text-error">所需软件：</span>
-                  <UButton @click="downloadPlugin" variant="ghost" color="neutral">去下载 mitmproxy 插件
-                    <UIcon name="i-lucide-arrow-up-right" class="size-5" />
-                  </UButton>
-                </p>
-                <div class="my-5 text-sm">
-                  <p class="flex items-end justify-between">执行以下命令启动 mitmproxy 服务并加载 credential.py 插件：</p>
-                  <p class="my-2 flex items-center justify-between rounded-md bg-inverted p-2 text-inverted">
-                    <code>mitmdump -s credential.py -q</code>
-                    <UIcon v-if="copied" name="i-lucide-copy-check" />
-                    <UIcon v-else name="i-lucide-copy" class="cursor-pointer"
-                      @click="copy('mitmdump -s credential.py -q')" />
-                  </p>
-                </div>
-                <div class="flex items-center justify-between gap-3">
-                  <UInput class="flex-1" color="neutral" v-model="apiKey" :disabled="authorized || wsMonitoring"
-                    placeholder="请输入API Key" />
-                  <UButton class="px-5" color="primary" :loading="authorizeBtnLoading"
-                    :disabled="!apiKey || authorized || wsMonitoring || monitoring" @click="authorize">认证</UButton>
-
-                  <UButton v-if="!monitoring" :disabled="!authorized || wsMonitoring" color="primary" @click="start">开始监控
-                  </UButton>
-                  <UButton v-else icon="i-line-md:loading-twotone-loop" color="success" @click="stop">监控中，结束监控</UButton>
-                </div>
-              </div>
-            </template>
-          </UTabs>
-          <ul class="no-scrollbar mt-3 flex h-[calc(100vh-20rem)] flex-col gap-3 overflow-y-scroll p-1">
-            <li v-for="credential in credentials" :key="credential.biz"
-              class="relative flex items-center space-x-5 rounded-lg border border-muted p-3 transition-colors hover:bg-elevated/50">
-              <div class="size-20 rounded-full border border-muted">
-                <img :src="credential.avatar" alt="" />
-              </div>
-              <div class="flex-1">
-                <p>公众号名称：{{ credential.nickname || '--' }}</p>
-                <p>fakeid: {{ credential.biz }}</p>
-                <p>获取时间: {{ credential.time }}</p>
-                <div class="flex items-center justify-between mt-4">
-                  <span v-if="credential.valid" class="font-sans font-bold text-success">有效</span>
-                  <span v-else class="font-sans font-bold text-error">已过期</span>
-                  <UButton size="xs" :color="credential.added ? 'success' : 'primary'"
-                    :variant="credential.added ? 'soft' : 'solid'"
-                    :disabled="credential.added || addingBiz === credential.biz" :loading="addingBiz === credential.biz"
-                    @click="addAccount(credential)">
-                    {{ credential.added ? '已添加' : '添加公众号' }}
-                  </UButton>
-                </div>
-              </div>
-              <UButton v-if="isDev" :loading="pullArticleLoading" class="absolute top-3 right-3"
-                @click="pullData(credential.biz)">
-                拉取数据
-              </UButton>
-            </li>
-          </ul>
-        </div>
-      </UCard>
-    </template>
-  </USlideover>
+    </USlideover>
 </template>
 
 <script setup lang="ts">
@@ -109,7 +163,7 @@ import { dashboardTabsUi } from '~/utils/dashboard-ui';
 export type CredentialState = 'active' | 'inactive' | 'warning';
 
 const emit = defineEmits<{
-  (e: 'update:pendingCount', value: number): void;
+    (e: 'update:pendingCount', value: number): void;
 }>();
 
 const open = defineModel<boolean>('open', { default: false });
@@ -117,28 +171,28 @@ const state = defineModel<CredentialState>('state', { default: 'inactive' });
 
 const pullArticleLoading = ref(false);
 async function pullData(fakeid: string) {
-  pullArticleLoading.value = true;
-  const articles = await getArticleListWithCredential(fakeid);
-  console.log(articles);
-  pullArticleLoading.value = false;
+    pullArticleLoading.value = true;
+    const articles = await getArticleListWithCredential(fakeid);
+    console.log(articles);
+    pullArticleLoading.value = false;
 }
 
 const tabs = [
-  {
-    key: 'wxdown',
-    label: 'wxdown 程序版',
-  },
-  {
-    key: 'mitmproxy',
-    label: 'mitmproxy 插件版',
-  },
+    {
+        key: 'wxdown',
+        label: 'wxdown 程序版',
+    },
+    {
+        key: 'mitmproxy',
+        label: 'mitmproxy 插件版',
+    },
 ];
 
 const { checkLogin } = useLoginCheck();
 
 const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
 for (const item of credentials.value) {
-  item.valid = Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES;
+    item.valid = Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES;
 }
 const validCredentialCount = computed(() => credentials.value.filter(c => c.valid).length);
 const pendingCredentialCount = computed(() => credentials.value.filter(c => c.valid && !c.added).length);
@@ -149,47 +203,47 @@ const knownAccounts = ref<ServerArticleAccountRow[]>([]);
 const addingBiz = ref<string | null>(null);
 
 function getKnownAccount(fakeid: string) {
-  return knownAccounts.value.find(item => item.fakeid === fakeid);
+    return knownAccounts.value.find(item => item.fakeid === fakeid);
 }
 
 async function loadKnownAccounts() {
-  try {
-    const response = await fetchServerArticleAccounts();
-    knownAccounts.value = response.accounts;
-  } catch (error) {
-    console.error('加载服务端公众号汇总失败:', error);
-  }
+    try {
+        const response = await fetchServerArticleAccounts();
+        knownAccounts.value = response.accounts;
+    } catch (error) {
+        console.error('加载服务端公众号汇总失败:', error);
+    }
 }
 
 function refreshCredentialAddedState() {
-  credentials.value.forEach(credential => {
-    credential.added = Boolean(getKnownAccount(credential.biz));
-  });
+    credentials.value.forEach(credential => {
+        credential.added = Boolean(getKnownAccount(credential.biz));
+    });
 }
 
 // 监听账号事件，及时更新当前凭据项的按钮状态
 const { accountEventBus } = useAccountEventBus();
 accountEventBus.on((event, payload) => {
-  if (event === 'account-added') {
-    const target = credentials.value.find(item => item.biz === payload?.fakeid);
-    if (target) {
-      target.added = true;
+    if (event === 'account-added') {
+        const target = credentials.value.find(item => item.biz === payload?.fakeid);
+        if (target) {
+            target.added = true;
+        }
+    } else if (event === 'account-removed') {
+        const target = credentials.value.find(item => item.biz === payload?.fakeid);
+        if (target) {
+            target.added = false;
+        }
+        knownAccounts.value = knownAccounts.value.filter(item => item.fakeid !== payload?.fakeid);
     }
-  } else if (event === 'account-removed') {
-    const target = credentials.value.find(item => item.biz === payload?.fakeid);
-    if (target) {
-      target.added = false;
-    }
-    knownAccounts.value = knownAccounts.value.filter(item => item.fakeid !== payload?.fakeid);
-  }
 });
 
 interface Credential {
-  url: string;
-  set_cookie: string;
-  timestamp: number;
-  name: string;
-  avatar: string;
+    url: string;
+    set_cookie: string;
+    timestamp: number;
+    name: string;
+    avatar: string;
 }
 
 let timer: number;
@@ -198,73 +252,73 @@ let listenRetryTimer: number | null = null;
 const monitoring = ref(JSON.parse(localStorage.getItem('auto-detect-credentials:monitoring') as string) || false);
 
 function start() {
-  monitoring.value = true;
-  const oldTimer = localStorage.getItem('auto-detect-credentials:monitoring-timer');
-  if (oldTimer) {
-    window.clearInterval(parseInt(oldTimer));
-  }
-  fetchCredentials();
-  timer = window.setInterval(() => {
+    monitoring.value = true;
+    const oldTimer = localStorage.getItem('auto-detect-credentials:monitoring-timer');
+    if (oldTimer) {
+        window.clearInterval(parseInt(oldTimer));
+    }
     fetchCredentials();
-  }, 3000);
-  localStorage.setItem('auto-detect-credentials:monitoring', 'true');
-  localStorage.setItem('auto-detect-credentials:monitoring-timer', timer.toString());
+    timer = window.setInterval(() => {
+        fetchCredentials();
+    }, 3000);
+    localStorage.setItem('auto-detect-credentials:monitoring', 'true');
+    localStorage.setItem('auto-detect-credentials:monitoring-timer', timer.toString());
 }
 function stop() {
-  monitoring.value = false;
-  localStorage.setItem('auto-detect-credentials:monitoring', 'false');
-  window.clearInterval(timer);
+    monitoring.value = false;
+    localStorage.setItem('auto-detect-credentials:monitoring', 'false');
+    window.clearInterval(timer);
 }
 
 // 监听服务重试机制
 function scheduleListenRetry() {
-  if (listenRetryTimer) {
-    window.clearTimeout(listenRetryTimer);
-  }
+    if (listenRetryTimer) {
+        window.clearTimeout(listenRetryTimer);
+    }
 
-  // 如果是手动停止的，则不重试
-  if (manulStopped) return;
+    // 如果是手动停止的，则不重试
+    if (manulStopped) return;
 
-  listenRetryTimer = window.setTimeout(() => {
-    startListenService();
-  }, 5000);
+    listenRetryTimer = window.setTimeout(() => {
+        startListenService();
+    }, 5000);
 }
 
 // 清除重试定时器
 function clearRetryTimer() {
-  if (listenRetryTimer) {
-    window.clearTimeout(listenRetryTimer);
-    listenRetryTimer = null;
-  }
+    if (listenRetryTimer) {
+        window.clearTimeout(listenRetryTimer);
+        listenRetryTimer = null;
+    }
 }
 
 onMounted(() => {
-  if (monitoring.value) {
-    start();
-  }
-  loadKnownAccounts().then(() => refreshCredentialAddedState());
-  startListenService();
+    if (monitoring.value) {
+        start();
+    }
+    loadKnownAccounts().then(() => refreshCredentialAddedState());
+    startListenService();
 });
 
 onUnmounted(() => {
-  clearRetryTimer();
+    clearRetryTimer();
 });
 
 // 下载 credential.py 插件
 async function downloadPlugin() {
-  const link = document.createElement('a');
-  link.href = '/plugins/credential.py';
-  link.download = 'credential.py';
-  link.click();
+    const link = document.createElement('a');
+    link.href = '/plugins/credential.py';
+    link.download = 'credential.py';
+    link.click();
 }
 
 // 下载 wxdown-service 程序
 async function downloadProgram() {
-  const link = document.createElement('a');
-  link.target = '_blank';
-  link.href = 'https://github.com/wechat-article/wxdown-service/releases';
-  link.download = 'wxdown-service';
-  link.click();
+    const link = document.createElement('a');
+    link.target = '_blank';
+    link.href = 'https://github.com/wechat-article/wxdown-service/releases';
+    link.download = 'wxdown-service';
+    link.click();
 }
 
 const apiKey = ref(localStorage.getItem('auto-detect-credentials:apikey') as string);
@@ -273,95 +327,95 @@ const authorized = ref(false);
 
 // 认证
 async function authorize() {
-  try {
-    authorizeBtnLoading.value = true;
-    const response = await fetch(`${CREDENTIAL_API_HOST}/authorize`, {
-      method: 'GET',
-      headers: {
-        Authorization: apiKey.value,
-      },
-    });
-    if (response.status === 200) {
-      authorized.value = true;
-      localStorage.setItem('auto-detect-credentials:apikey', apiKey.value);
-      alert('认证成功');
-    } else {
-      authorized.value = false;
-      localStorage.removeItem('auto-detect-credentials:apikey');
-      alert('认证失败，请确认 API Key 是否正确');
+    try {
+        authorizeBtnLoading.value = true;
+        const response = await fetch(`${CREDENTIAL_API_HOST}/authorize`, {
+            method: 'GET',
+            headers: {
+                Authorization: apiKey.value,
+            },
+        });
+        if (response.status === 200) {
+            authorized.value = true;
+            localStorage.setItem('auto-detect-credentials:apikey', apiKey.value);
+            alert('认证成功');
+        } else {
+            authorized.value = false;
+            localStorage.removeItem('auto-detect-credentials:apikey');
+            alert('认证失败，请确认 API Key 是否正确');
+        }
+    } catch (error: any) {
+        if (error.message === 'Failed to fetch') {
+            alert('mitmproxy 服务未启动');
+        } else {
+            alert(error.message);
+        }
+        authorized.value = false;
+    } finally {
+        authorizeBtnLoading.value = false;
     }
-  } catch (error: any) {
-    if (error.message === 'Failed to fetch') {
-      alert('mitmproxy 服务未启动');
-    } else {
-      alert(error.message);
-    }
-    authorized.value = false;
-  } finally {
-    authorizeBtnLoading.value = false;
-  }
 }
 
 // 获取数据
 async function fetchCredentials() {
-  let result: Credential[] = [];
-  try {
-    const response = await fetch(`${CREDENTIAL_API_HOST}/credentials`, {
-      method: 'GET',
-      headers: {
-        Authorization: apiKey.value,
-      },
-    });
-    if (response.status === 404) {
-      result = [];
-    } else if (response.status !== 200) {
-      authorized.value = false;
-      stop();
-      return;
-    } else {
-      result = await response.json();
-    }
-  } catch (error) {
-    console.error(error);
-    authorized.value = false;
-    stop();
-    return;
-  }
-
-  const _credentials: ParsedCredential[] = [];
-  for (const item of result) {
-    const searchParams = new URL(item.url).searchParams;
-    const __biz = searchParams.get('__biz')!;
-    const uin = searchParams.get('uin')!;
-    const key = searchParams.get('key')!;
-    const pass_ticket = searchParams.get('pass_ticket')!;
-
-    let wap_sid2 = null;
-    const matchResult = item.set_cookie.match(/wap_sid2=(?<wap_sid2>.+?);/);
-    if (matchResult && matchResult.groups && matchResult.groups.wap_sid2) {
-      wap_sid2 = matchResult.groups.wap_sid2;
-    }
-    // 验证完整性
-    if (!__biz || !uin || !key || !pass_ticket || !wap_sid2) {
-      continue;
+    let result: Credential[] = [];
+    try {
+        const response = await fetch(`${CREDENTIAL_API_HOST}/credentials`, {
+            method: 'GET',
+            headers: {
+                Authorization: apiKey.value,
+            },
+        });
+        if (response.status === 404) {
+            result = [];
+        } else if (response.status !== 200) {
+            authorized.value = false;
+            stop();
+            return;
+        } else {
+            result = await response.json();
+        }
+    } catch (error) {
+        console.error(error);
+        authorized.value = false;
+        stop();
+        return;
     }
 
-    const info = getKnownAccount(__biz);
-    _credentials.push({
-      nickname: item.name || info?.nickname,
-      avatar: item.avatar || info?.round_head_img,
-      biz: __biz,
-      uin: uin,
-      key: key,
-      pass_ticket: pass_ticket,
-      wap_sid2: wap_sid2,
-      timestamp: item.timestamp,
-      time: dayjs(item.timestamp).format('YYYY-MM-DD HH:mm:ss'),
-      valid: Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES,
-      added: Boolean(info),
-    });
-  }
-  credentials.value = _credentials.sort((a, b) => b.timestamp - a.timestamp);
+    const _credentials: ParsedCredential[] = [];
+    for (const item of result) {
+        const searchParams = new URL(item.url).searchParams;
+        const __biz = searchParams.get('__biz')!;
+        const uin = searchParams.get('uin')!;
+        const key = searchParams.get('key')!;
+        const pass_ticket = searchParams.get('pass_ticket')!;
+
+        let wap_sid2 = null;
+        const matchResult = item.set_cookie.match(/wap_sid2=(?<wap_sid2>.+?);/);
+        if (matchResult && matchResult.groups && matchResult.groups.wap_sid2) {
+            wap_sid2 = matchResult.groups.wap_sid2;
+        }
+        // 验证完整性
+        if (!__biz || !uin || !key || !pass_ticket || !wap_sid2) {
+            continue;
+        }
+
+        const info = getKnownAccount(__biz);
+        _credentials.push({
+            nickname: item.name || info?.nickname,
+            avatar: item.avatar || info?.round_head_img,
+            biz: __biz,
+            uin: uin,
+            key: key,
+            pass_ticket: pass_ticket,
+            wap_sid2: wap_sid2,
+            timestamp: item.timestamp,
+            time: dayjs(item.timestamp).format('YYYY-MM-DD HH:mm:ss'),
+            valid: Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES,
+            added: Boolean(info),
+        });
+    }
+    credentials.value = _credentials.sort((a, b) => b.timestamp - a.timestamp);
 }
 
 const wsURL = ref('ws://127.0.0.1:65001');
@@ -370,137 +424,137 @@ let _ws: WebSocket | null = null;
 
 // 启动监听服务
 async function startListenService(isManual = false) {
-  const url = wsURL.value.trim();
-  if (!url) {
-    return;
-  }
-  if (isManual) {
-    // 手动启动时，取消手动停止标记
-    manulStopped = false;
-  }
-  const ws = new WebSocket(url);
-  ws.addEventListener('open', () => {
-    wsMonitoring.value = true;
-    _ws = ws;
-    clearRetryTimer();
-  });
-  ws.addEventListener('message', async evt => {
-    let result = [];
-    try {
-      result = JSON.parse(evt.data);
-    } catch (e) {
-      console.warn('解析失败: ', e);
+    const url = wsURL.value.trim();
+    if (!url) {
+        return;
     }
-    const _credentials: ParsedCredential[] = [];
-    for (const item of result) {
-      const searchParams = new URL(item.url).searchParams;
-      const __biz = searchParams.get('__biz')!;
-      const uin = searchParams.get('uin')!;
-      const key = searchParams.get('key')!;
-      const pass_ticket = searchParams.get('pass_ticket')!;
-
-      let wap_sid2 = null;
-      const matchResult = item.set_cookie.match(/wap_sid2=(?<wap_sid2>.+?);/);
-      if (matchResult && matchResult.groups && matchResult.groups.wap_sid2) {
-        wap_sid2 = matchResult.groups.wap_sid2;
-      }
-      // 验证完整性
-      if (!__biz || !uin || !key || !pass_ticket || !wap_sid2) {
-        continue;
-      }
-
-      const info = getKnownAccount(__biz);
-      _credentials.push({
-        nickname: item.name || info?.nickname,
-        avatar: item.avatar || info?.round_head_img,
-        biz: __biz,
-        uin: uin,
-        key: key,
-        pass_ticket: pass_ticket,
-        wap_sid2: wap_sid2,
-        timestamp: item.timestamp,
-        time: dayjs(item.timestamp).format('YYYY-MM-DD HH:mm:ss'),
-        valid: Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES,
-        added: Boolean(info),
-      });
+    if (isManual) {
+        // 手动启动时，取消手动停止标记
+        manulStopped = false;
     }
-    credentials.value = _credentials.sort((a, b) => b.timestamp - a.timestamp);
-  });
-  ws.addEventListener('close', () => {
-    wsMonitoring.value = false;
-    _ws = null;
-    scheduleListenRetry();
-  });
-  ws.addEventListener('error', evt => {
-    scheduleListenRetry();
-  });
+    const ws = new WebSocket(url);
+    ws.addEventListener('open', () => {
+        wsMonitoring.value = true;
+        _ws = ws;
+        clearRetryTimer();
+    });
+    ws.addEventListener('message', async evt => {
+        let result = [];
+        try {
+            result = JSON.parse(evt.data);
+        } catch (e) {
+            console.warn('解析失败: ', e);
+        }
+        const _credentials: ParsedCredential[] = [];
+        for (const item of result) {
+            const searchParams = new URL(item.url).searchParams;
+            const __biz = searchParams.get('__biz')!;
+            const uin = searchParams.get('uin')!;
+            const key = searchParams.get('key')!;
+            const pass_ticket = searchParams.get('pass_ticket')!;
+
+            let wap_sid2 = null;
+            const matchResult = item.set_cookie.match(/wap_sid2=(?<wap_sid2>.+?);/);
+            if (matchResult && matchResult.groups && matchResult.groups.wap_sid2) {
+                wap_sid2 = matchResult.groups.wap_sid2;
+            }
+            // 验证完整性
+            if (!__biz || !uin || !key || !pass_ticket || !wap_sid2) {
+                continue;
+            }
+
+            const info = getKnownAccount(__biz);
+            _credentials.push({
+                nickname: item.name || info?.nickname,
+                avatar: item.avatar || info?.round_head_img,
+                biz: __biz,
+                uin: uin,
+                key: key,
+                pass_ticket: pass_ticket,
+                wap_sid2: wap_sid2,
+                timestamp: item.timestamp,
+                time: dayjs(item.timestamp).format('YYYY-MM-DD HH:mm:ss'),
+                valid: Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES,
+                added: Boolean(info),
+            });
+        }
+        credentials.value = _credentials.sort((a, b) => b.timestamp - a.timestamp);
+    });
+    ws.addEventListener('close', () => {
+        wsMonitoring.value = false;
+        _ws = null;
+        scheduleListenRetry();
+    });
+    ws.addEventListener('error', evt => {
+        scheduleListenRetry();
+    });
 }
 
 // 停止监听服务
 async function stopListenService() {
-  manulStopped = true;
-  if (_ws) {
-    _ws.close();
-  }
-  clearRetryTimer();
+    manulStopped = true;
+    if (_ws) {
+        _ws.close();
+    }
+    clearRetryTimer();
 }
 
 async function addAccount(credential: ParsedCredential) {
-  if (credential.added || addingBiz.value === credential.biz) {
-    return;
-  }
-  if (!checkLogin()) return;
-
-  addingBiz.value = credential.biz;
-  const nickname = credential.nickname || credential.biz;
-  const account = {
-    fakeid: credential.biz,
-    completed: false,
-    count: 0,
-    articles: 0,
-    total_count: 0,
-    nickname: credential.nickname,
-    round_head_img: credential.avatar,
-  };
-
-  try {
-    await getArticleList(account, 0);
-    await loadKnownAccounts();
-    credential.added = true;
-    toast.success('公众号添加成功', `已成功添加公众号【${nickname}】`);
-    // 通知其他视图（如公众号管理列表）立即刷新
-    accountEventBus.emit('account-added', { fakeid: credential.biz });
-  } catch (error: any) {
-    if (error?.message === 'session expired') {
-      modal.open(LoginModal);
-    } else {
-      toast.error('添加公众号失败', error?.message || '未知错误');
+    if (credential.added || addingBiz.value === credential.biz) {
+        return;
     }
-  } finally {
-    addingBiz.value = null;
-  }
+    if (!checkLogin()) return;
+
+    addingBiz.value = credential.biz;
+    const nickname = credential.nickname || credential.biz;
+    const account = {
+        fakeid: credential.biz,
+        completed: false,
+        count: 0,
+        articles: 0,
+        total_count: 0,
+        nickname: credential.nickname,
+        round_head_img: credential.avatar,
+    };
+
+    try {
+        await getArticleList(account, 0);
+        await loadKnownAccounts();
+        credential.added = true;
+        toast.success('公众号添加成功', `已成功添加公众号【${nickname}】`);
+        // 通知其他视图（如公众号管理列表）立即刷新
+        accountEventBus.emit('account-added', { fakeid: credential.biz });
+    } catch (error: any) {
+        if (error?.message === 'session expired') {
+            modal.open(LoginModal);
+        } else {
+            toast.error('添加公众号失败', error?.message || '未知错误');
+        }
+    } finally {
+        addingBiz.value = null;
+    }
 }
 
 watchEffect(() => {
-  if (!monitoring.value && !wsMonitoring.value) {
-    state.value = 'inactive';
-  } else if (monitoring.value || wsMonitoring.value) {
-    state.value = 'active';
-  } else {
-    state.value = 'warning';
-  }
+    if (!monitoring.value && !wsMonitoring.value) {
+        state.value = 'inactive';
+    } else if (monitoring.value || wsMonitoring.value) {
+        state.value = 'active';
+    } else {
+        state.value = 'warning';
+    }
 });
 
 watchEffect(() => {
-  emit('update:pendingCount', pendingCredentialCount.value);
+    emit('update:pendingCount', pendingCredentialCount.value);
 });
 
 const copied = ref(false);
 function copy(text: string) {
-  navigator.clipboard.writeText(text);
-  copied.value = true;
-  setTimeout(() => {
-    copied.value = false;
-  }, 1000);
+    navigator.clipboard.writeText(text);
+    copied.value = true;
+    setTimeout(() => {
+        copied.value = false;
+    }, 1000);
 }
 </script>

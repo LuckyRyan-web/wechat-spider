@@ -1,18 +1,18 @@
 function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 export function buildStandaloneHtmlDocument(title: string, bodyHtml: string): string {
-  if (/<html[\s>]/i.test(bodyHtml)) {
-    return bodyHtml;
-  }
+    if (/<html[\s>]/i.test(bodyHtml)) {
+        return bodyHtml;
+    }
 
-  return `<!doctype html>
+    return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">

@@ -2,9 +2,9 @@ import * as cheerio from 'cheerio';
 import { renderComments } from '~/utils/comment';
 
 const ITEM_SHOW_TYPE = {
-  图片分享: 8,
-  文本分享: 10,
-  普通图文: 0,
+    图片分享: 8,
+    文本分享: 10,
+    普通图文: 0,
 };
 
 /**
@@ -13,18 +13,18 @@ const ITEM_SHOW_TYPE = {
  * @param comments 是否渲染留言数据，默认是
  */
 export async function renderHTMLFromCgiDataNew(cgiData: any, comments = true) {
-  const title = extractTitle(cgiData);
-  const meta = renderMetaInfo(cgiData);
-  const contentHTML = extractContentHTML(cgiData);
-  const bottomBarHTML = await renderBottomBar(cgiData);
+    const title = extractTitle(cgiData);
+    const meta = renderMetaInfo(cgiData);
+    const contentHTML = extractContentHTML(cgiData);
+    const bottomBarHTML = await renderBottomBar(cgiData);
 
-  // 渲染留言
-  let commentHTML = '';
-  if (comments) {
-    commentHTML = await renderComments(cgiData.link);
-  }
+    // 渲染留言
+    let commentHTML = '';
+    if (comments) {
+        commentHTML = await renderComments(cgiData.link);
+    }
 
-  return `<!DOCTYPE html>
+    return `<!DOCTYPE html>
 <html lang="zh_CN">
 <head>
     <meta charset="utf-8">
@@ -173,24 +173,24 @@ ${bottomBarHTML}
  * @param cgiData
  */
 function extractTitle(cgiData: any): string {
-  let title = '';
-  switch (cgiData.item_show_type) {
-    case ITEM_SHOW_TYPE.图片分享:
-    case ITEM_SHOW_TYPE.普通图文:
-      title = cgiData.title;
-      break;
-    case ITEM_SHOW_TYPE.文本分享:
-      if (cgiData.text_page_info.is_user_title === 1) {
-        title = cgiData.title;
-      } else {
-        title = '(无标题)';
-      }
-      break;
-    default:
-      title = '(unknown)';
-      break;
-  }
-  return title;
+    let title = '';
+    switch (cgiData.item_show_type) {
+        case ITEM_SHOW_TYPE.图片分享:
+        case ITEM_SHOW_TYPE.普通图文:
+            title = cgiData.title;
+            break;
+        case ITEM_SHOW_TYPE.文本分享:
+            if (cgiData.text_page_info.is_user_title === 1) {
+                title = cgiData.title;
+            } else {
+                title = '(无标题)';
+            }
+            break;
+        default:
+            title = '(unknown)';
+            break;
+    }
+    return title;
 }
 
 /**
@@ -198,22 +198,22 @@ function extractTitle(cgiData: any): string {
  * @param cgiData
  */
 function extractContentHTML(cgiData: any): string {
-  let contentHTML = '';
-  switch (cgiData.item_show_type) {
-    case ITEM_SHOW_TYPE.图片分享:
-      contentHTML = renderContent_8(cgiData);
-      break;
-    case ITEM_SHOW_TYPE.文本分享:
-      contentHTML = renderContent_10(cgiData);
-      break;
-    case ITEM_SHOW_TYPE.普通图文:
-      contentHTML = renderContent_0(cgiData);
-      break;
-    default:
-      contentHTML = '(unknown)';
-      break;
-  }
-  return contentHTML;
+    let contentHTML = '';
+    switch (cgiData.item_show_type) {
+        case ITEM_SHOW_TYPE.图片分享:
+            contentHTML = renderContent_8(cgiData);
+            break;
+        case ITEM_SHOW_TYPE.文本分享:
+            contentHTML = renderContent_10(cgiData);
+            break;
+        case ITEM_SHOW_TYPE.普通图文:
+            contentHTML = renderContent_0(cgiData);
+            break;
+        default:
+            contentHTML = '(unknown)';
+            break;
+    }
+    return contentHTML;
 }
 
 /**
@@ -221,28 +221,29 @@ function extractContentHTML(cgiData: any): string {
  * @param cgiData
  */
 function renderContent_8(cgiData: any): string {
-  // 文本内容
-  let textContent = cgiData.content_noencode.replace(/\n/g, '<br />');
-  // 替换函数：在<a> 标签上插入 href 属性，href="#图X"
-  const regex = /(<a class="wx_img_refer_link" data-seq="(\d+)" data-refer="图\2" style="[^"]*">)(\s*图\2\s*)(<\/a>)/g;
-  textContent = textContent.replace(regex, (match: any, openTag: any, number: any, content: any, closeTag: any) => {
-    const newOpenTag = openTag.replace(/>$/, ` href="#图${number}">`);
-    return newOpenTag + content + closeTag;
-  });
+    // 文本内容
+    let textContent = cgiData.content_noencode.replace(/\n/g, '<br />');
+    // 替换函数：在<a> 标签上插入 href 属性，href="#图X"
+    const regex =
+        /(<a class="wx_img_refer_link" data-seq="(\d+)" data-refer="图\2" style="[^"]*">)(\s*图\2\s*)(<\/a>)/g;
+    textContent = textContent.replace(regex, (match: any, openTag: any, number: any, content: any, closeTag: any) => {
+        const newOpenTag = openTag.replace(/>$/, ` href="#图${number}">`);
+        return newOpenTag + content + closeTag;
+    });
 
-  // 图片内容
-  const pictureContent = cgiData.picture_page_info_list
-    .map((item: any) => item.cdn_url.replace(/&amp;/g, '&'))
-    .map(
-      (url: string, idx: number) =>
-        `<div class="picture_item" id="图${idx + 1}">
+    // 图片内容
+    const pictureContent = cgiData.picture_page_info_list
+        .map((item: any) => item.cdn_url.replace(/&amp;/g, '&'))
+        .map(
+            (url: string, idx: number) =>
+                `<div class="picture_item" id="图${idx + 1}">
     <img class="picture_item_img" src="${url}" alt="图${idx + 1}" />
     <p class="picture_item_label">图${idx + 1}</p>
 </div>`
-    )
-    .join('\n');
+        )
+        .join('\n');
 
-  return `<section class="item_show_type_8">
+    return `<section class="item_show_type_8">
 <p class="text_content">${textContent}</p>
 <div class="picture_content">${pictureContent}</div>
 </section>`;
@@ -253,10 +254,10 @@ function renderContent_8(cgiData: any): string {
  * @param cgiData
  */
 function renderContent_10(cgiData: any): string {
-  // 文本内容
-  const textContent = cgiData.text_page_info.content_noencode.replace(/\n/g, '<br />');
+    // 文本内容
+    const textContent = cgiData.text_page_info.content_noencode.replace(/\n/g, '<br />');
 
-  return `<section class="item_show_type_10">
+    return `<section class="item_show_type_10">
 <p class="text_content">${textContent}</p>
 </section>`;
 }
@@ -266,34 +267,34 @@ function renderContent_10(cgiData: any): string {
  * @param cgiData
  */
 function renderContent_0(cgiData: any): string {
-  let contentHTML = cgiData.content_noencode || '';
+    let contentHTML = cgiData.content_noencode || '';
 
-  // 使用 cheerio 处理 HTML 片段
-  const $ = cheerio.load(contentHTML, null, false);
+    // 使用 cheerio 处理 HTML 片段
+    const $ = cheerio.load(contentHTML, null, false);
 
-  // 1. 处理懒加载图片：data-src → src
-  $('img[data-src]').each((i, elem) => {
-    const $img = $(elem);
-    const dataSrc = $img.attr('data-src');
+    // 1. 处理懒加载图片：data-src → src
+    $('img[data-src]').each((i, elem) => {
+        const $img = $(elem);
+        const dataSrc = $img.attr('data-src');
 
-    if (dataSrc) {
-      $img.attr('src', dataSrc);
-      $img.removeAttr('data-src');
-      $img.attr('loading', 'eager');
-    }
-  });
+        if (dataSrc) {
+            $img.attr('src', dataSrc);
+            $img.removeAttr('data-src');
+            $img.attr('loading', 'eager');
+        }
+    });
 
-  // 2. 修复图片的宽高比例 (删除`height`属性即可)
-  $('img[height]').each((i, elem) => {
-    const $img = $(elem);
-    $img.removeAttr('height');
-  });
+    // 2. 修复图片的宽高比例 (删除`height`属性即可)
+    $('img[height]').each((i, elem) => {
+        const $img = $(elem);
+        $img.removeAttr('height');
+    });
 
-  // 3. 处理内嵌视频
+    // 3. 处理内嵌视频
 
-  // 获取处理后的 HTML 片段（cheerio 会正确序列化多顶级元素和自闭合标签）
-  let modifiedContent = $.html();
-  return `<section class="item_show_type_0">${modifiedContent}</section>`;
+    // 获取处理后的 HTML 片段（cheerio 会正确序列化多顶级元素和自闭合标签）
+    let modifiedContent = $.html();
+    return `<section class="item_show_type_0">${modifiedContent}</section>`;
 }
 
 /**
@@ -302,25 +303,25 @@ function renderContent_0(cgiData: any): string {
  * @param cgiData
  */
 export function renderTextFromCgiDataNew(cgiData: any): string {
-  const title = extractTitle(cgiData);
-  let text = '';
-  switch (cgiData.item_show_type) {
-    case ITEM_SHOW_TYPE.普通图文: {
-      // 普通图文 & 文章分享（都是 item_show_type=0）
-      const $ = cheerio.load(cgiData.content_noencode || '', null, false);
-      text = $.text();
-      break;
+    const title = extractTitle(cgiData);
+    let text = '';
+    switch (cgiData.item_show_type) {
+        case ITEM_SHOW_TYPE.普通图文: {
+            // 普通图文 & 文章分享（都是 item_show_type=0）
+            const $ = cheerio.load(cgiData.content_noencode || '', null, false);
+            text = $.text();
+            break;
+        }
+        case ITEM_SHOW_TYPE.图片分享:
+            text = cgiData.content_noencode || '';
+            break;
+        case ITEM_SHOW_TYPE.文本分享:
+            text = cgiData.text_page_info?.content_noencode || '';
+            break;
+        default:
+            break;
     }
-    case ITEM_SHOW_TYPE.图片分享:
-      text = cgiData.content_noencode || '';
-      break;
-    case ITEM_SHOW_TYPE.文本分享:
-      text = cgiData.text_page_info?.content_noencode || '';
-      break;
-    default:
-      break;
-  }
-  return `${title}\n\n${text.trim()}`;
+    return `${title}\n\n${text.trim()}`;
 }
 
 /**
@@ -328,7 +329,7 @@ export function renderTextFromCgiDataNew(cgiData: any): string {
  * @param cgiData
  */
 function renderMetaInfo(cgiData: any): string {
-  return `<div class="__meta__">
+    return `<div class="__meta__">
     <span class="copyright">原创</span>
     <span class="author">${cgiData.author}</span>
     <span class="nick_name">${cgiData.nick_name}</span>
@@ -342,16 +343,16 @@ function renderMetaInfo(cgiData: any): string {
  * @param cgiData
  */
 async function renderBottomBar(cgiData: any) {
-  const appmsgBarData = cgiData?.user_info?.appmsg_bar_data || cgiData?.appmsg_bar_data || {};
-  const metadata = {
-    readNum: Number(appmsgBarData.read_num) || 0,
-    oldLikeNum: Number(appmsgBarData.old_like_count) || 0,
-    commentNum: Number(appmsgBarData.comment_count) || 0,
-    likeNum: Number(appmsgBarData.like_count) || 0,
-    shareNum: Number(appmsgBarData.share_count) || 0,
-  };
+    const appmsgBarData = cgiData?.user_info?.appmsg_bar_data || cgiData?.appmsg_bar_data || {};
+    const metadata = {
+        readNum: Number(appmsgBarData.read_num) || 0,
+        oldLikeNum: Number(appmsgBarData.old_like_count) || 0,
+        commentNum: Number(appmsgBarData.comment_count) || 0,
+        likeNum: Number(appmsgBarData.like_count) || 0,
+        shareNum: Number(appmsgBarData.share_count) || 0,
+    };
 
-  return `<div class="__bottom-bar__">
+    return `<div class="__bottom-bar__">
 <div class="left">
 <img src="${cgiData.round_head_img}" alt="" style="width: 32px;height: 32px;margin-right: 8px;">
 <span>${cgiData.nick_name}</span>

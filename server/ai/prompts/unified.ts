@@ -3,14 +3,14 @@
  * Categories are dynamically injected from settings.
  */
 export function buildUnifiedPrompt(
-  title: string,
-  text: string,
-  categories: string[]
+    title: string,
+    text: string,
+    categories: string[]
 ): { system: string; user: string } {
-  const categoryList = categories.join('、');
+    const categoryList = categories.join('、');
 
-  return {
-    system: `你是一个专业的内容分析助手。请分析用户提供的微信公众号文章，完成以下三项分析任务，并将结果合并为一个 JSON 返回。
+    return {
+        system: `你是一个专业的内容分析助手。请分析用户提供的微信公众号文章，完成以下三项分析任务，并将结果合并为一个 JSON 返回。
 
 请严格按照以下 JSON 格式返回结果，不要包含任何其他内容：
 {
@@ -39,6 +39,6 @@ export function buildUnifiedPrompt(
 - style: 描述文章的写作风格（如：专业严谨、通俗易懂、幽默风趣、情感细腻、学术论述等）
 - readability: 可读性评分 1-10（10为最易读）
 - quality: 内容质量评分 1-10（10为最高质量）`,
-    user: `文章标题：${title}\n\n文章内容：\n${text}`,
-  };
+        user: `文章标题：${title}\n\n文章内容：\n${text}`,
+    };
 }

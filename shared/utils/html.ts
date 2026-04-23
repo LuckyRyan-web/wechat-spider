@@ -10,47 +10,47 @@ import { extractCommentId } from '~/utils/comment';
  * @remarks 服务端工具函数
  */
 export function normalizeHtml(rawHTML: string, format: 'html' | 'text' = 'html'): string {
-  const $ = cheerio.load(rawHTML);
-  const $jsArticleContent = $('#js_article');
+    const $ = cheerio.load(rawHTML);
+    const $jsArticleContent = $('#js_article');
 
-  // #js_content 默认是不可见的(通过js修改为可见)，需要移除该样式
-  $jsArticleContent.find('#js_content').removeAttr('style');
+    // #js_content 默认是不可见的(通过js修改为可见)，需要移除该样式
+    $jsArticleContent.find('#js_content').removeAttr('style');
 
-  // 删除无用dom元素
-  $jsArticleContent.find('#js_top_ad_area').remove();
-  $jsArticleContent.find('#js_tags_preview_toast').remove();
-  $jsArticleContent.find('#content_bottom_area').remove();
+    // 删除无用dom元素
+    $jsArticleContent.find('#js_top_ad_area').remove();
+    $jsArticleContent.find('#js_tags_preview_toast').remove();
+    $jsArticleContent.find('#content_bottom_area').remove();
 
-  // 删除所有 script 标签（在 #js_article 上下文中）
-  $jsArticleContent.find('script').remove();
+    // 删除所有 script 标签（在 #js_article 上下文中）
+    $jsArticleContent.find('script').remove();
 
-  $jsArticleContent.find('#js_pc_qr_code').remove();
-  $jsArticleContent.find('#wx_stream_article_slide_tip').remove();
+    $jsArticleContent.find('#js_pc_qr_code').remove();
+    $jsArticleContent.find('#wx_stream_article_slide_tip').remove();
 
-  // 处理图片懒加载（全局处理所有 img）
-  $('img').each((i, el) => {
-    const $img = $(el);
-    const imgUrl = $img.attr('src') || $img.attr('data-src');
-    if (imgUrl) {
-      $img.attr('src', imgUrl);
-    }
-  });
+    // 处理图片懒加载（全局处理所有 img）
+    $('img').each((i, el) => {
+        const $img = $(el);
+        const imgUrl = $img.attr('src') || $img.attr('data-src');
+        if (imgUrl) {
+            $img.attr('src', imgUrl);
+        }
+    });
 
-  if (format === 'text') {
-    // 获取纯文本内容
-    const text = $jsArticleContent.text().trim().replace(/\n+/g, '\n').replace(/ +/g, ' ');
-    // 分割成行
-    const lines = text.split('\n');
-    // 过滤掉全空白行（^\s*$ 表示行首到行尾全是空白字符）
-    const filteredLines = lines.filter(line => !/^\s*$/.test(line));
+    if (format === 'text') {
+        // 获取纯文本内容
+        const text = $jsArticleContent.text().trim().replace(/\n+/g, '\n').replace(/ +/g, ' ');
+        // 分割成行
+        const lines = text.split('\n');
+        // 过滤掉全空白行（^\s*$ 表示行首到行尾全是空白字符）
+        const filteredLines = lines.filter(line => !/^\s*$/.test(line));
 
-    // 重新连接行
-    return filteredLines.join('\n');
-  } else if (format === 'html') {
-    // 获取修改后的 HTML
-    let bodyCls = $('body').attr('class');
-    const pageContentHTML = $('<div>').append($jsArticleContent.clone()).html();
-    return `<!DOCTYPE html>
+        // 重新连接行
+        return filteredLines.join('\n');
+    } else if (format === 'html') {
+        // 获取修改后的 HTML
+        let bodyCls = $('body').attr('class');
+        const pageContentHTML = $('<div>').append($jsArticleContent.clone()).html();
+        return `<!DOCTYPE html>
   <html lang="zh_CN">
   <head>
       <meta charset="utf-8">
@@ -88,9 +88,9 @@ export function normalizeHtml(rawHTML: string, format: 'html' | 'text' = 'html')
   </body>
   </html>
     `;
-  } else {
-    throw new Error(`format not supported: ${format}`);
-  }
+    } else {
+        throw new Error(`format not supported: ${format}`);
+    }
 }
 
 /**
@@ -99,29 +99,29 @@ export function normalizeHtml(rawHTML: string, format: 'html' | 'text' = 'html')
  * @return [状态，commentID/msg] 二元组
  */
 export function validateHTMLContent(html: string): ['Success' | 'Deleted' | 'Exception' | 'Error', string | null] {
-  const $ = cheerio.load(html);
-  const $jsArticle = $('#js_article');
-  const $weuiMsg = $('.weui-msg');
-  const $msgBlock = $('.mesg-block');
+    const $ = cheerio.load(html);
+    const $jsArticle = $('#js_article');
+    const $weuiMsg = $('.weui-msg');
+    const $msgBlock = $('.mesg-block');
 
-  if ($jsArticle.length === 1) {
-    // 成功
-    const commentID = extractCommentId(html);
-    return ['Success', commentID];
-  } else if ($weuiMsg.length === 1) {
-    // 失败，需要进一步判断失败类型
-    const msg = $('.weui-msg .weui-msg__title').text().trim().replace(/\n+/g, '').replace(/ +/g, ' ');
-    if (msg && ['The content has been deleted by the author.', '该内容已被发布者删除'].includes(msg)) {
-      return ['Deleted', null];
+    if ($jsArticle.length === 1) {
+        // 成功
+        const commentID = extractCommentId(html);
+        return ['Success', commentID];
+    } else if ($weuiMsg.length === 1) {
+        // 失败，需要进一步判断失败类型
+        const msg = $('.weui-msg .weui-msg__title').text().trim().replace(/\n+/g, '').replace(/ +/g, ' ');
+        if (msg && ['The content has been deleted by the author.', '该内容已被发布者删除'].includes(msg)) {
+            return ['Deleted', null];
+        } else {
+            return ['Exception', msg];
+        }
+    } else if ($msgBlock.length === 1) {
+        const msg = $msgBlock.text().trim().replace(/\n+/g, '').replace(/ +/g, ' ');
+        return ['Exception', msg];
     } else {
-      return ['Exception', msg];
+        return ['Error', null];
     }
-  } else if ($msgBlock.length === 1) {
-    const msg = $msgBlock.text().trim().replace(/\n+/g, '').replace(/ +/g, ' ');
-    return ['Exception', msg];
-  } else {
-    return ['Error', null];
-  }
 }
 
 /**
@@ -131,19 +131,19 @@ export function validateHTMLContent(html: string): ['Success' | 'Deleted' | 'Exc
  * @remarks 内部使用 cheerio 库进行解析，可运行在浏览器端和服务器端。
  */
 function extractCgiScript(html: string) {
-  const $ = cheerio.load(html);
+    const $ = cheerio.load(html);
 
-  const scriptEl = $('script[type="text/javascript"][h5only]').filter((i, el) => {
-    const content = $(el).html() || '';
-    return content.includes('window.cgiDataNew = ');
-  });
+    const scriptEl = $('script[type="text/javascript"][h5only]').filter((i, el) => {
+        const content = $(el).html() || '';
+        return content.includes('window.cgiDataNew = ');
+    });
 
-  if (scriptEl.length !== 1) {
-    console.warn('未找到包含 cgiDataNew 的目标 script');
-    return null;
-  }
+    if (scriptEl.length !== 1) {
+        console.warn('未找到包含 cgiDataNew 的目标 script');
+        return null;
+    }
 
-  return scriptEl.html()?.trim() || null;
+    return scriptEl.html()?.trim() || null;
 }
 
 /**
@@ -152,29 +152,29 @@ function extractCgiScript(html: string) {
  * @return window.cgiDataNew 对象，解析失败时返回 null
  */
 function parseCgiDataNewOnClient(html: string): Promise<any> {
-  const code = extractCgiScript(html);
-  if (!code) {
-    return Promise.resolve(null);
-  }
+    const code = extractCgiScript(html);
+    if (!code) {
+        return Promise.resolve(null);
+    }
 
-  const iframe = document.createElement('iframe');
-  iframe.style.display = 'none';
-  iframe.srcdoc = `<script type="text/javascript">${code}</script>`;
-  document.body.appendChild(iframe);
+    const iframe = document.createElement('iframe');
+    iframe.style.display = 'none';
+    iframe.srcdoc = `<script type="text/javascript">${code}</script>`;
+    document.body.appendChild(iframe);
 
-  return new Promise((resolve, reject) => {
-    iframe.onload = function () {
-      // @ts-ignore
-      const data = iframe.contentWindow.cgiDataNew;
+    return new Promise((resolve, reject) => {
+        iframe.onload = function () {
+            // @ts-ignore
+            const data = iframe.contentWindow.cgiDataNew;
 
-      // 用完后清理
-      document.body.removeChild(iframe);
-      resolve(data);
-    };
-    iframe.onerror = function (e) {
-      reject(e);
-    };
-  });
+            // 用完后清理
+            document.body.removeChild(iframe);
+            resolve(data);
+        };
+        iframe.onerror = function (e) {
+            reject(e);
+        };
+    });
 }
 
 /**
@@ -184,24 +184,24 @@ function parseCgiDataNewOnClient(html: string): Promise<any> {
  * @return window.cgiDataNew 对象，解析失败时返回 null
  */
 function parseCgiDataNewOnServerDeprecated(html: string): Promise<any> {
-  const code = extractCgiScript(html);
-  if (!code) {
-    return Promise.resolve(null);
-  }
+    const code = extractCgiScript(html);
+    if (!code) {
+        return Promise.resolve(null);
+    }
 
-  // 1. 创建沙箱
-  const sandbox: any = {
-    window: {},
-    console: { log: () => {}, error: () => {} }, // 可选：屏蔽 console
-    // 如果脚本依赖其他全局，可在这里 mock（如 Date, Math 等已存在）
-  };
-  sandbox.window = sandbox; // 关键：让 window.xxx 落入沙箱
+    // 1. 创建沙箱
+    const sandbox: any = {
+        window: {},
+        console: { log: () => {}, error: () => {} }, // 可选：屏蔽 console
+        // 如果脚本依赖其他全局，可在这里 mock（如 Date, Math 等已存在）
+    };
+    sandbox.window = sandbox; // 关键：让 window.xxx 落入沙箱
 
-  // 2. 执行代码（new Function 比 eval 稍安全）
-  const func = new Function('window', code);
-  func(sandbox.window);
+    // 2. 执行代码（new Function 比 eval 稍安全）
+    const func = new Function('window', code);
+    func(sandbox.window);
 
-  return sandbox.cgiDataNew || sandbox.window?.cgiDataNew;
+    return sandbox.cgiDataNew || sandbox.window?.cgiDataNew;
 }
 
 /**
@@ -210,24 +210,24 @@ function parseCgiDataNewOnServerDeprecated(html: string): Promise<any> {
  * @return window.cgiDataNew 对象，解析失败时返回 null
  */
 async function parseCgiDataNewOnServer(html: string): Promise<any> {
-  const code = extractCgiScript(html);
-  if (!code) {
-    return Promise.resolve(null);
-  }
+    const code = extractCgiScript(html);
+    if (!code) {
+        return Promise.resolve(null);
+    }
 
-  try {
-    const data = await fetch(`${EXTERNAL_API_SERVICE}/api/tools/eval-js-code`, {
-      method: 'POST',
-      body: code,
-    }).then(res => res.json());
-    if (data && data.executionError === null) {
-      return data.window.cgiDataNew;
+    try {
+        const data = await fetch(`${EXTERNAL_API_SERVICE}/api/tools/eval-js-code`, {
+            method: 'POST',
+            body: code,
+        }).then(res => res.json());
+        if (data && data.executionError === null) {
+            return data.window.cgiDataNew;
+        }
+        return null;
+    } catch (error) {
+        console.error(error);
     }
     return null;
-  } catch (error) {
-    console.error(error);
-  }
-  return null;
 }
 
 /**
@@ -236,9 +236,9 @@ async function parseCgiDataNewOnServer(html: string): Promise<any> {
  * @return window.cgiDataNew 对象，解析失败时返回 null
  */
 export async function parseCgiDataNew(html: string): Promise<any> {
-  if (process.client && typeof document === 'object') {
-    return parseCgiDataNewOnClient(html);
-  } else {
-    return parseCgiDataNewOnServer(html);
-  }
+    if (process.client && typeof document === 'object') {
+        return parseCgiDataNewOnClient(html);
+    } else {
+        return parseCgiDataNewOnServer(html);
+    }
 }

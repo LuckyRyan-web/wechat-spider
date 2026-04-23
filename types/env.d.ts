@@ -1,3 +1,3 @@
 declare interface Window {
-  htmlDocx: any;
+    htmlDocx: any;
 }

@@ -1,40 +1,40 @@
-@import "tailwindcss";
-@import "@nuxt/ui";
+@import 'tailwindcss';
+@import '@nuxt/ui';
 
 @theme static {
-  --color-slate-1: #fcfcfd;
-  --color-slate-2: #f8fafc;
-  --color-slate-3: #f1f5f9;
-  --color-slate-4: #e2e8f0;
-  --color-slate-10: #f1f5f9;
-  --color-slate-12: #020617;
-  --color-slate-20: #e2e8f0;
-  --color-slate-30: #cbd5e1;
-  --color-slate-40: #94a3b8;
-  --color-slate-60: #475569;
-  --color-slate-70: #334155;
-  --color-slate-90: #0f172a;
-  --color-slate-95: #020617;
+    --color-slate-1: #fcfcfd;
+    --color-slate-2: #f8fafc;
+    --color-slate-3: #f1f5f9;
+    --color-slate-4: #e2e8f0;
+    --color-slate-10: #f1f5f9;
+    --color-slate-12: #020617;
+    --color-slate-20: #e2e8f0;
+    --color-slate-30: #cbd5e1;
+    --color-slate-40: #94a3b8;
+    --color-slate-60: #475569;
+    --color-slate-70: #334155;
+    --color-slate-90: #0f172a;
+    --color-slate-95: #020617;
 }
 
 body {
-  overscroll-behavior: none;
+    overscroll-behavior: none;
 }
 
 ::selection {
-  background-color: yellow;
-  color: black;
+    background-color: yellow;
+    color: black;
 }
 
 .highlight {
-  color: red;
+    color: red;
 }
 
 .no-scrollbar::-webkit-scrollbar {
-  display: none;
+    display: none;
 }
 
 .no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
 }

@@ -5,69 +5,71 @@ import { BaseDownloader } from './BaseDownloader';
 import type { DownloadOptions } from './types';
 
 interface RenderedPdfArticle {
-  htmlRow: ServerArticleHtmlRow;
-  renderedHtml: string;
+    htmlRow: ServerArticleHtmlRow;
+    renderedHtml: string;
 }
 
 function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 export class CrawledPdfExporter extends BaseDownloader {
-  private printWindow: Window | null = null;
+    private printWindow: Window | null = null;
 
-  constructor(urls: string[], options: DownloadOptions = {}) {
-    super(urls, options);
-  }
-
-  public async startExport(): Promise<boolean> {
-    if (this.isRunning) {
-      throw new Error('导出任务正在运行中，无需重复启动');
+    constructor(urls: string[], options: DownloadOptions = {}) {
+        super(urls, options);
     }
 
-    this.printWindow = window.open('', '_blank', 'width=900,height=1200');
-    if (!this.printWindow) {
-      throw new Error('浏览器阻止了打印窗口，请允许弹窗后重试');
+    public async startExport(): Promise<boolean> {
+        if (this.isRunning) {
+            throw new Error('导出任务正在运行中，无需重复启动');
+        }
+
+        this.printWindow = window.open('', '_blank', 'width=900,height=1200');
+        if (!this.printWindow) {
+            throw new Error('浏览器阻止了打印窗口，请允许弹窗后重试');
+        }
+
+        this.writeLoadingDocument();
+        this.isRunning = true;
+        this.emit('export:begin');
+        this.emit('export:total', this.urls.length);
+
+        try {
+            const articles: RenderedPdfArticle[] = [];
+            for (let index = 0; index < this.urls.length; index++) {
+                articles.push(await this.getRenderedArticle(this.urls[index]));
+                this.emit('export:progress', index + 1);
+            }
+
+            this.writePrintDocument(articles);
+        } finally {
+            this.isRunning = false;
+            this.cancelAllPending();
+            this.emit('export:finish');
+        }
+
+        return true;
     }
 
-    this.writeLoadingDocument();
-    this.isRunning = true;
-    this.emit('export:begin');
-    this.emit('export:total', this.urls.length);
+    private async getRenderedArticle(url: string): Promise<RenderedPdfArticle> {
+        const htmlRow = await fetchServerArticleHtml(url);
+        const cgiData = await parseCgiDataNew(htmlRow.html);
+        const renderedHtml = cgiData
+            ? await renderHTMLFromCgiDataNew(cgiData, false)
+            : normalizeHtml(htmlRow.html, 'html');
 
-    try {
-      const articles: RenderedPdfArticle[] = [];
-      for (let index = 0; index < this.urls.length; index++) {
-        articles.push(await this.getRenderedArticle(this.urls[index]));
-        this.emit('export:progress', index + 1);
-      }
-
-      this.writePrintDocument(articles);
-    } finally {
-      this.isRunning = false;
-      this.cancelAllPending();
-      this.emit('export:finish');
+        return { htmlRow, renderedHtml };
     }
 
-    return true;
-  }
-
-  private async getRenderedArticle(url: string): Promise<RenderedPdfArticle> {
-    const htmlRow = await fetchServerArticleHtml(url);
-    const cgiData = await parseCgiDataNew(htmlRow.html);
-    const renderedHtml = cgiData ? await renderHTMLFromCgiDataNew(cgiData, false) : normalizeHtml(htmlRow.html, 'html');
-
-    return { htmlRow, renderedHtml };
-  }
-
-  private writeLoadingDocument() {
-    this.printWindow!.document.open();
-    this.printWindow!.document.write(`<!doctype html>
+    private writeLoadingDocument() {
+        this.printWindow!.document.open();
+        this.printWindow!.document.write(`<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -85,18 +87,20 @@ export class CrawledPdfExporter extends BaseDownloader {
   <p>正在从 SQLite 正文缓存读取文章，请稍候...</p>
 </body>
 </html>`);
-    this.printWindow!.document.close();
-  }
+        this.printWindow!.document.close();
+    }
 
-  private writePrintDocument(articles: RenderedPdfArticle[]) {
-    const title =
-      articles.length === 1 ? articles[0].htmlRow.title || '微信文章导出' : `微信文章导出（${articles.length}篇）`;
-    const sections = articles
-      .map(article => `<section class="article-page">${this.extractBodyHtml(article.renderedHtml)}</section>`)
-      .join('\n');
+    private writePrintDocument(articles: RenderedPdfArticle[]) {
+        const title =
+            articles.length === 1
+                ? articles[0].htmlRow.title || '微信文章导出'
+                : `微信文章导出（${articles.length}篇）`;
+        const sections = articles
+            .map(article => `<section class="article-page">${this.extractBodyHtml(article.renderedHtml)}</section>`)
+            .join('\n');
 
-    this.printWindow!.document.open();
-    this.printWindow!.document.write(`<!doctype html>
+        this.printWindow!.document.open();
+        this.printWindow!.document.write(`<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -183,11 +187,11 @@ ${sections}
 </script>
 </body>
 </html>`);
-    this.printWindow!.document.close();
-  }
+        this.printWindow!.document.close();
+    }
 
-  private extractBodyHtml(html: string): string {
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    return doc.body?.innerHTML || html;
-  }
+    private extractBodyHtml(html: string): string {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return doc.body?.innerHTML || html;
+    }
 }

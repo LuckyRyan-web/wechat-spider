@@ -3,9 +3,9 @@
  * @param url
  */
 export function urlIsValidMpArticle(url: string) {
-  try {
-    return new URL(url).hostname === 'mp.weixin.qq.com';
-  } catch (e) {
-    return false;
-  }
+    try {
+        return new URL(url).hostname === 'mp.weixin.qq.com';
+    } catch (e) {
+        return false;
+    }
 }

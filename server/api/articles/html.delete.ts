@@ -1,16 +1,16 @@
 import { deleteArticleHtml } from '~/server/db/html';
 
 interface DeleteArticleHtmlQuery {
-  url?: string;
+    url?: string;
 }
 
 export default defineEventHandler(event => {
-  const query = getQuery<DeleteArticleHtmlQuery>(event);
+    const query = getQuery<DeleteArticleHtmlQuery>(event);
 
-  if (!query.url) {
-    throw createError({ statusCode: 400, statusMessage: 'url is required' });
-  }
+    if (!query.url) {
+        throw createError({ statusCode: 400, statusMessage: 'url is required' });
+    }
 
-  deleteArticleHtml(query.url);
-  return { success: true };
+    deleteArticleHtml(query.url);
+    return { success: true };
 });
