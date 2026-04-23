@@ -1,6 +1,6 @@
 <template>
   <div>
-    <USlideover v-model="isOpen" :ui="{ width: 'max-w-[720px]' }">
+    <USlideover v-model:open="isOpen" :ui="{ content: 'max-w-[720px]' }">
       <HtmlRenderer :html="articleHtml" v-model:show="isOpen" />
     </USlideover>
   </div>

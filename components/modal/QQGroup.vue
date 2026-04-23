@@ -9,7 +9,7 @@ function onClose() {
 </script>
 
 <template>
-  <UModal prevent-close>
+  <UModal :dismissible="false">
     <UCard>
       <template #header>
         <h2 class="text-lg font-semibold">加入 QQ 群</h2>

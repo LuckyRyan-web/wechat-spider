@@ -566,29 +566,29 @@ function copyWechatLink() {
               v-model="selectedAccount"
               size="md"
               color="gray"
-              searchable
-              searchable-placeholder="筛选公众号..."
-              clear-search-on-close
-              :options="accounts"
-              option-attribute="nickname"
+              :search-input="{ placeholder: '筛选公众号...' }"
+              :items="accounts"
+              label-key="nickname"
               placeholder="请选择公众号"
               class="w-80"
               :loading="accountsLoading"
             >
-              <template #label>
+              <template #default>
                 <UAvatar v-if="selectedAccount?.round_head_img" :src="selectedAccount.round_head_img" size="2xs" />
                 <span v-if="selectedAccount" class="max-w-30 line-clamp-1">{{ selectedAccount.nickname }}</span>
                 <span v-if="selectedAccount" class="shrink-0">({{ selectedAccount.article_count }}篇)</span>
               </template>
-              <template #option="{ option: account }">
+              <template #item="{ item: account }">
                 <UAvatar v-if="account.round_head_img" :src="account.round_head_img" size="sm" />
                 <div>
                   <p class="text-[16px]">{{ account.nickname }}</p>
                   <p class="text-gray-500 text-sm">SQLite 文章数: {{ account.article_count }}</p>
                 </div>
               </template>
-              <template #option-empty="{ query }"> 未找到匹配「{{ query }}」的公众号 </template>
-              <template #empty> 暂无已同步文章目录，请先同步公众号消息或添加单篇文章 </template>
+              <template #empty="{ searchTerm }">
+                <span v-if="searchTerm">未找到匹配「{{ searchTerm }}」的公众号</span>
+                <span v-else>暂无已同步文章目录，请先同步公众号消息或添加单篇文章</span>
+              </template>
             </USelectMenu>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -776,7 +776,7 @@ function copyWechatLink() {
 
           <template #action-data="{ row }">
             <div class="flex items-center justify-center gap-1">
-              <UTooltip text="访问原文" :popper="{ placement: 'top' }">
+              <UTooltip text="访问原文" :content="{ side: 'top' }">
                 <UButton
                   icon="i-lucide:external-link"
                   color="blue"
@@ -785,7 +785,7 @@ function copyWechatLink() {
                   @click="window.open(row.link, '_blank')"
                 />
               </UTooltip>
-              <UTooltip text="预览" :popper="{ placement: 'top' }">
+              <UTooltip text="预览" :content="{ side: 'top' }">
                 <UButton
                   :disabled="!row.contentDownload || row.downloading"
                   icon="i-heroicons:fire-16-solid"

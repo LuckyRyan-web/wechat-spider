@@ -125,7 +125,7 @@ async function bizLogin() {
 </script>
 
 <template>
-  <UModal prevent-close>
+  <UModal :dismissible="false">
     <UCard>
       <template #header>
         <h2 class="text-lg font-semibold">登录微信公众号</h2>

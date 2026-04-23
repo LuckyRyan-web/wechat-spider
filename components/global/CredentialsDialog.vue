@@ -1,5 +1,5 @@
 <template>
-  <USlideover v-model="open" :ui="{ width: 'max-w-[500px]' }">
+  <USlideover v-model:open="open" :ui="{ content: 'max-w-[500px]' }">
     <UCard
       class="flex flex-col flex-1"
       :ui="{ body: { base: 'flex-1' }, ring: '', divide: 'divide-y divide-gray-100 dark:divide-gray-800' }"

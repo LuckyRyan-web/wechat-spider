@@ -20,14 +20,14 @@
           <p class="mt-2 px-3 py-2 text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-300 rounded-md dark:text-amber-300 dark:bg-amber-900/30 dark:border-amber-700">
             所有代理额度将在每天早上 8:00 刷新。
           </p>
-          <UPopover :popper="{ placement: 'left-start', arrow: true }">
+          <UPopover :content="{ side: 'left', align: 'start' }" arrow>
             <UButton
               :icon="hasBlocked ? 'i-lucide:annoyed' : 'i-lucide:smile'"
               variant="link"
               :color="hasBlocked ? 'rose' : 'green'"
             />
 
-            <template #panel>
+            <template #content>
               <div class="p-4 space-y-3 max-h-80 overflow-y-scroll">
                 <div>
                   <p>当前IP:</p>

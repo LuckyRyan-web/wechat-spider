@@ -10,10 +10,10 @@
         <p class="mb-2">
           <span class="mr-3">导出目录名:</span>
           <span class="inline-block w-8">
-            <UPopover mode="hover" :popper="{ placement: 'right' }">
+            <UPopover mode="hover" :content="{ side: 'right' }">
               <UButton color="white" size="sm" trailing-icon="i-heroicons:variable-16-solid" />
 
-              <template #panel>
+              <template #content>
                 <div class="p-4">
                   <p class="my-2 font-medium">支持的变量：</p>
                   <table class="w-full border-collapse border">

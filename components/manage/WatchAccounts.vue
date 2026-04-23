@@ -345,7 +345,7 @@ onMounted(() => loadAccounts());
       </div>
     </section>
 
-    <UModal v-model="addOpen">
+    <UModal v-model:open="addOpen">
       <UCard>
         <template #header>
           <div>
@@ -367,9 +367,10 @@ onMounted(() => loadAccounts());
           <UFormGroup label="公众号" name="fakeid">
             <USelectMenu
               v-model="selectedAddFakeid"
-              :options="addAccountOptions"
-              value-attribute="value"
-              option-attribute="label"
+              :items="addAccountOptions"
+              value-key="value"
+              label-key="label"
+              :search-input="false"
               placeholder="选择公众号"
               :loading="candidateLoading"
               :disabled="addableCandidates.length === 0"
@@ -409,7 +410,7 @@ onMounted(() => loadAccounts());
       </UCard>
     </UModal>
 
-    <UModal v-model="editOpen">
+    <UModal v-model:open="editOpen">
       <UCard>
         <template #header>
           <div class="flex items-center justify-between gap-3">

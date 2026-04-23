@@ -23,10 +23,10 @@ function updateColumnVisibility(key: string, value: boolean) {
 </script>
 
 <template>
-  <UPopover :popper="{ placement: 'bottom-end' }">
+  <UPopover :content="{ side: 'bottom', align: 'end' }">
     <UButton color="white" icon="i-lucide:columns-3" label="显示字段" />
 
-    <template #panel>
+    <template #content>
       <div class="w-64 space-y-3 p-4">
         <div>
           <p class="text-sm font-semibold text-slate-900">显示字段</p>

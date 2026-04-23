@@ -620,9 +620,10 @@ onMounted(() => {
             <div class="flex flex-wrap items-center gap-3">
               <USelectMenu
                 v-model="selectedFakeid"
-                :options="accountOptions"
-                value-attribute="value"
-                option-attribute="label"
+                :items="accountOptions"
+                value-key="value"
+                label-key="label"
+                :search-input="false"
                 placeholder="全部公众号"
                 class="w-56"
                 size="sm"
@@ -630,17 +631,19 @@ onMounted(() => {
               />
               <USelectMenu
                 v-model="selectedHtmlStatus"
-                :options="htmlStatusOptions"
-                value-attribute="value"
-                option-attribute="label"
+                :items="htmlStatusOptions"
+                value-key="value"
+                label-key="label"
+                :search-input="false"
                 class="w-36"
                 size="sm"
               />
               <USelectMenu
                 v-model="selectedAnalysisStatus"
-                :options="analysisStatusOptions"
-                value-attribute="value"
-                option-attribute="label"
+                :items="analysisStatusOptions"
+                value-key="value"
+                label-key="label"
+                :search-input="false"
                 class="w-32"
                 size="sm"
               />
@@ -817,7 +820,7 @@ onMounted(() => {
     </div>
 
     <!-- HTML Preview Modal -->
-    <USlideover v-model="previewOpen">
+    <USlideover v-model:open="previewOpen">
       <UCard class="h-full flex flex-col">
         <template #header>
           <div class="flex items-center justify-between">
@@ -834,7 +837,7 @@ onMounted(() => {
     </USlideover>
 
     <!-- AI Analysis Modal -->
-    <UModal v-model="analysisOpen">
+    <UModal v-model:open="analysisOpen">
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">

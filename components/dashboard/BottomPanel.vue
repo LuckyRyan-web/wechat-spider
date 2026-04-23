@@ -112,9 +112,9 @@ onUnmounted(() => {
         <UTooltip
           v-if="loginAccount.nickname"
           class="flex-1 overflow-hidden"
-          :popper="{ placement: 'top-start', offsetDistance: 16 }"
+          :content="{ side: 'top', align: 'start', sideOffset: 16 }"
         >
-          <template #text>
+          <template #content>
             <span>{{ loginAccount.nickname }}</span>
           </template>
           <span class="overflow-hidden text-ellipsis whitespace-nowrap font-medium text-slate-100">

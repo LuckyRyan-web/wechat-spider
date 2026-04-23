@@ -264,9 +264,10 @@ function scoreColor(score: number): string {
           <div class="flex flex-wrap items-center gap-3">
             <USelectMenu
               v-model="selectedFakeid"
-              :options="accountOptions"
-              value-attribute="value"
-              option-attribute="label"
+              :items="accountOptions"
+              value-key="value"
+              label-key="label"
+              :search-input="false"
               placeholder="全部公众号"
               class="w-56"
               size="sm"
@@ -274,27 +275,27 @@ function scoreColor(score: number): string {
             />
             <USelectMenu
               v-model="selectedCategory"
-              :options="categoryOptions"
-              value-attribute="value"
-              option-attribute="label"
+              :items="categoryOptions"
+              value-key="value"
+              label-key="label"
+              :search-input="false"
               placeholder="全部分类"
               class="w-48"
               size="sm"
             />
             <USelectMenu
               v-model="selectedTags"
-              :options="tagOptions"
-              value-attribute="value"
-              option-attribute="label"
+              :items="tagOptions"
+              value-key="value"
+              label-key="label"
               placeholder="选择标签..."
               class="w-56"
               size="sm"
               multiple
-              searchable
-              searchable-placeholder="搜索标签..."
-              :search-attributes="['label']"
+              :search-input="{ placeholder: '搜索标签...' }"
+              :filter-fields="['label']"
             >
-              <template #label>
+              <template #default>
                 <span v-if="selectedTags.length === 0">选择标签</span>
                 <span v-else>已选 {{ selectedTags.length }} 个标签</span>
               </template>

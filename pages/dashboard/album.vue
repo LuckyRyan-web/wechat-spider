@@ -14,8 +14,9 @@
               class="w-60"
               color="gray"
               v-model="selectedAlbum"
-              :options="selectedAccount?.albums || []"
-              option-attribute="title"
+              :items="selectedAccount?.albums || []"
+              label-key="title"
+              :search-input="false"
               size="md"
               placeholder="选择合集"
             />

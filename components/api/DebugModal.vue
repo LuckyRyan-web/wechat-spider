@@ -90,11 +90,11 @@ function submit() {
 
 <template>
   <div>
-    <UTooltip text="在线调试" :popper="{ placement: 'top' }">
+    <UTooltip text="在线调试" :content="{ side: 'top' }">
       <UButton color="blue" variant="ghost" square @click="onOpen" icon="i-lucide:bug-play"></UButton>
     </UTooltip>
 
-    <USlideover v-model="isOpen" :ui="{ width: 'max-w-[800px]' }">
+    <USlideover v-model:open="isOpen" :ui="{ content: 'max-w-[800px]' }">
       <UCard
         class="flex flex-col flex-1"
         :ui="{
@@ -113,11 +113,12 @@ function submit() {
             <USelectMenu
               class="flex-1"
               v-model="selectedApi"
-              :options="apis"
-              option-attribute="name"
+              :items="apis"
+              label-key="name"
+              :search-input="false"
               @change="apiChange"
             >
-              <template #label>
+              <template #default>
                 <span
                   :class="[
                     selectedApi.method === 'GET' ? 'bg-green-400' : 'bg-fuchsia-400',
@@ -127,7 +128,7 @@ function submit() {
                 />
                 <span class="font-medium">{{ selectedApi.name }}</span>
               </template>
-              <template #option="{ option: api }">
+              <template #item="{ item: api }">
                 <div>
                   <p class="font-medium">
                     <span

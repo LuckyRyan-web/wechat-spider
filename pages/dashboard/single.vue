@@ -631,7 +631,7 @@ async function removeRows() {
 
           <template #action-data="{ row }">
             <div class="flex items-center justify-center gap-1">
-              <UTooltip text="访问原文" :popper="{ placement: 'top' }">
+              <UTooltip text="访问原文" :content="{ side: 'top' }">
                 <UButton
                   icon="i-lucide:external-link"
                   color="blue"
@@ -640,7 +640,7 @@ async function removeRows() {
                   @click="window.open(row.link, '_blank', 'noopener')"
                 />
               </UTooltip>
-              <UTooltip text="预览" :popper="{ placement: 'top' }">
+              <UTooltip text="预览" :content="{ side: 'top' }">
                 <UButton
                   :disabled="!row.contentDownload"
                   icon="i-heroicons:fire-16-solid"

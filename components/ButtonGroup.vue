@@ -1,9 +1,9 @@
 <template>
-  <UDropdown :items="items" :popper="{ placement: 'bottom-start' }">
+  <UDropdownMenu :items="items" :content="{ side: 'bottom', align: 'start' }">
     <slot>
       <UButton color="white" label="导出" trailing-icon="i-heroicons-chevron-down-20-solid" />
     </slot>
-  </UDropdown>
+  </UDropdownMenu>
 </template>
 
 <script setup lang="ts">

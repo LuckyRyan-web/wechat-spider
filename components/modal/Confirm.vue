@@ -26,7 +26,7 @@ function onCancel() {
 </script>
 
 <template>
-  <UModal prevent-close>
+  <UModal :dismissible="false">
     <UCard>
       <div class="flex items-center gap-2 font-medium text-lg">
         <UIcon :name="icon" class="size-10 text-rose-500" />

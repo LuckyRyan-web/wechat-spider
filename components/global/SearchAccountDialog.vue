@@ -1,5 +1,5 @@
 <template>
-  <USlideover v-model="isOpen" side="left" :ui="{ overlay: { background: 'bg-zinc-400/75' } }">
+  <USlideover v-model:open="isOpen" side="left" :ui="{ overlay: 'bg-zinc-400/75' }">
     <div
       class="rounded-lg divide-y divide-gray-100 dark:divide-gray-800 shadow bg-white dark:bg-gray-900 flex flex-col flex-1 overflow-y-scroll"
     >
