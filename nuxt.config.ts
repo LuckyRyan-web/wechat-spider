@@ -21,6 +21,7 @@ export default defineNuxtConfig({
       sentry: {
         dsn: process.env.NUXT_SENTRY_DSN,
       },
+      debugPrivateProxy: process.env.NUXT_PUBLIC_DEBUG_PRIVATE_PROXY === '1',
     },
     debugMpRequest: false,
     debugAiAnalysis: process.env.NUXT_DEBUG_AI_ANALYSIS === 'true',

@@ -203,166 +203,173 @@ function scoreColor(score: number): string {
 </script>
 
 <template>
-  <div class="h-full bg-muted/30 dark:bg-default">
+  <div class="flex h-full min-h-0 flex-col">
     <Teleport defer to="#title">
-      <h1 class="text-2xl font-semibold tracking-tight !text-highlighted">AI 分析</h1>
+      <h1>AI 分析</h1>
     </Teleport>
 
-    <div class="flex h-full flex-col gap-4 overflow-auto p-4 lg:p-6">
-      <UCard variant="subtle" :ui="{ root: 'rounded-3xl', body: 'p-5 lg:p-6' }">
-        <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Insights Workspace</p>
-            <h2 class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">已分析文章检索与质量筛选</h2>
-            <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
-              结合分类、标签、质量和可读性阈值，快速收缩到你要复查的文章集合。
-            </p>
-          </div>
+    <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 py-4 sm:px-6 sm:py-6">
+      <div class="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+        <p class="max-w-3xl text-sm leading-6 text-muted">
+          结合分类、标签、质量和可读性阈值，快速收缩到你要复查的文章集合。
+        </p>
 
-          <div class="flex flex-wrap gap-2 xl:justify-end">
-            <UBadge color="neutral" variant="soft" size="lg">公众号: {{ selectedAccountLabel }}</UBadge>
-            <UBadge color="neutral" variant="soft" size="lg">活跃筛选: {{ activeFilterCount }}</UBadge>
-            <UBadge color="primary" variant="subtle" size="lg">当前结果: {{ total }} 篇</UBadge>
-          </div>
+        <div class="flex flex-wrap gap-2 xl:justify-end">
+          <UBadge color="neutral" variant="subtle">公众号: {{ selectedAccountLabel }}</UBadge>
+          <UBadge color="neutral" variant="subtle">活跃筛选: {{ activeFilterCount }}</UBadge>
+          <UBadge color="primary" variant="soft">当前结果: {{ total }} 篇</UBadge>
         </div>
+      </div>
 
-        <div class="mt-5 grid gap-3 md:grid-cols-3">
-          <div class="rounded-2xl border border-muted bg-default/70 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Coverage</p>
-            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ total }}</p>
-            <p class="mt-2 text-sm text-muted">符合当前筛选条件的文章总数</p>
-          </div>
-          <div class="rounded-2xl border border-muted bg-default/70 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Average Quality</p>
-            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ averageQuality }}</p>
-            <p class="mt-2 text-sm text-muted">当前页已分析文章的平均质量分</p>
-          </div>
-          <div class="rounded-2xl border border-muted bg-default/70 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Average Readability</p>
-            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ averageReadability }}</p>
-            <p class="mt-2 text-sm text-muted">当前页已分析文章的平均可读性</p>
-          </div>
-        </div>
-      </UCard>
+      <UDashboardToolbar
+        :ui="{
+          root: 'min-h-0 flex-wrap items-start justify-between gap-3 overflow-visible rounded-lg border border-default bg-elevated/30 px-4 py-3',
+          left: 'min-w-0 flex-1 flex-wrap items-center gap-2',
+          right: 'flex-wrap items-center justify-end gap-2',
+        }"
+      >
+        <template #left>
+          <USelectMenu
+            v-model="selectedFakeid"
+            :items="accountOptions"
+            value-key="value"
+            label-key="label"
+            :search-input="false"
+            placeholder="全部公众号"
+            class="w-full sm:w-56"
+            size="sm"
+            :loading="accountsLoading"
+          />
+          <USelectMenu
+            v-model="selectedCategory"
+            :items="categoryOptions"
+            value-key="value"
+            label-key="label"
+            :search-input="false"
+            placeholder="全部分类"
+            class="w-full sm:w-48"
+            size="sm"
+          />
+          <USelectMenu
+            v-model="selectedTags"
+            :items="tagOptions"
+            value-key="value"
+            label-key="label"
+            placeholder="选择标签..."
+            class="w-full sm:w-60"
+            size="sm"
+            multiple
+            :search-input="{ placeholder: '搜索标签...' }"
+            :filter-fields="['label']"
+          >
+            <template #default>
+              <span v-if="selectedTags.length === 0">选择标签</span>
+              <span v-else>已选 {{ selectedTags.length }} 个标签</span>
+            </template>
+          </USelectMenu>
 
-      <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'px-5 py-4' }">
-        <template #header>
-          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Filters</p>
-          <h3 class="mt-2 text-lg font-semibold text-highlighted">筛选条件</h3>
+          <UBadge color="neutral" variant="subtle">平均质量 {{ averageQuality }}</UBadge>
+          <UBadge color="neutral" variant="subtle">平均可读性 {{ averageReadability }}</UBadge>
         </template>
 
-        <div class="space-y-4">
-          <div class="flex flex-wrap items-center gap-3">
-            <USelectMenu
-              v-model="selectedFakeid"
-              :items="accountOptions"
-              value-key="value"
-              label-key="label"
-              :search-input="false"
-              placeholder="全部公众号"
-              class="w-56"
-              size="sm"
-              :loading="accountsLoading"
-            />
-            <USelectMenu
-              v-model="selectedCategory"
-              :items="categoryOptions"
-              value-key="value"
-              label-key="label"
-              :search-input="false"
-              placeholder="全部分类"
-              class="w-48"
-              size="sm"
-            />
-            <USelectMenu
-              v-model="selectedTags"
-              :items="tagOptions"
-              value-key="value"
-              label-key="label"
-              placeholder="选择标签..."
-              class="w-56"
-              size="sm"
-              multiple
-              :search-input="{ placeholder: '搜索标签...' }"
-              :filter-fields="['label']"
-            >
-              <template #default>
-                <span v-if="selectedTags.length === 0">选择标签</span>
-                <span v-else>已选 {{ selectedTags.length }} 个标签</span>
-              </template>
-            </USelectMenu>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-1.5">
-              <span class="whitespace-nowrap text-sm text-muted">质量 &ge;</span>
-              <UInput
-                v-model.number="minQuality"
-                type="number"
-                :min="0"
-                :max="10"
-                placeholder="0"
-                class="w-20"
-                size="sm"
-                @change="onFilterChange"
-              />
-            </div>
-            <div class="flex items-center gap-1.5">
-              <span class="whitespace-nowrap text-sm text-muted">可读性 &ge;</span>
-              <UInput
-                v-model.number="minReadability"
-                type="number"
-                :min="0"
-                :max="10"
-                placeholder="0"
-                class="w-20"
-                size="sm"
-                @change="onFilterChange"
-              />
-            </div>
+        <template #right>
+          <div class="flex items-center gap-1.5">
+            <span class="whitespace-nowrap text-sm text-muted">质量 &ge;</span>
             <UInput
-              v-model="keyword"
-              placeholder="搜索关键词..."
-              class="w-56"
+              v-model.number="minQuality"
+              type="number"
+              :min="0"
+              :max="10"
+              placeholder="0"
+              class="w-20"
               size="sm"
-              icon="i-lucide:search"
-              @keydown.enter="onSearch"
+              @change="onFilterChange"
             />
-            <UButton
-              size="sm"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide:rotate-ccw"
-              @click="
-                resetFilters();
-                onFilterChange();
-              "
-            >
-              重置
-            </UButton>
           </div>
-        </div>
-      </UCard>
+          <div class="flex items-center gap-1.5">
+            <span class="whitespace-nowrap text-sm text-muted">可读性 &ge;</span>
+            <UInput
+              v-model.number="minReadability"
+              type="number"
+              :min="0"
+              :max="10"
+              placeholder="0"
+              class="w-20"
+              size="sm"
+              @change="onFilterChange"
+            />
+          </div>
+          <UInput
+            v-model="keyword"
+            placeholder="搜索关键词..."
+            class="w-full sm:w-56"
+            size="sm"
+            icon="i-lucide:search"
+            @keydown.enter="onSearch"
+          />
+          <UButton size="sm" color="neutral" variant="outline" icon="i-lucide:search" @click="onSearch">
+            搜索
+          </UButton>
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide:rotate-ccw"
+            @click="
+              resetFilters();
+              onFilterChange();
+            "
+          >
+            重置
+          </UButton>
+        </template>
+      </UDashboardToolbar>
+
+      <div class="grid gap-4 xl:grid-cols-3">
+        <UCard variant="subtle" :ui="{ body: 'p-4' }">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Coverage</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ total }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted">符合当前筛选条件的文章总数。</p>
+        </UCard>
+
+        <UCard variant="subtle" :ui="{ body: 'p-4' }">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Average Quality</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ averageQuality }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted">当前页已分析文章的平均质量分。</p>
+        </UCard>
+
+        <UCard variant="subtle" :ui="{ body: 'p-4' }">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Average Readability</p>
+          <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ averageReadability }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted">当前页已分析文章的平均可读性。</p>
+        </UCard>
+      </div>
 
       <UCard
         variant="outline"
-        :ui="{ root: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl', header: 'px-5 py-4', body: 'min-h-0 flex-1 p-4', footer: 'px-4 py-4' }"
+        class="flex min-h-0 flex-1 flex-col overflow-hidden"
+        :ui="{
+          header: 'px-4 py-4 sm:px-5',
+          body: 'min-h-0 flex-1 overflow-hidden p-0',
+          footer: 'px-4 py-4 sm:px-5',
+        }"
       >
         <template #header>
-          <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Article Inventory</p>
-              <h3 class="mt-2 text-lg font-semibold text-highlighted">分析结果列表</h3>
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Results</p>
+              <h2 class="mt-1 text-base font-semibold text-highlighted">分析结果列表</h2>
             </div>
-            <div class="flex items-center gap-3">
-              <span class="text-sm text-muted">共 {{ total }} 篇文章</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <UBadge color="neutral" variant="subtle">共 {{ total }} 篇文章</UBadge>
               <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
             </div>
           </div>
         </template>
 
-        <div class="min-h-0 flex-1 overflow-auto">
+        <div class="min-h-0 flex-1 overflow-auto px-4 pb-4 sm:px-5 sm:pb-5">
           <UTable
+            sticky
             :columns="visibleColumns"
             :rows="articles"
             :loading="loading"
@@ -373,7 +380,7 @@ function scoreColor(score: number): string {
                 <a
                   :href="row.url"
                   target="_blank"
-                  class="line-clamp-1 font-medium text-primary hover:underline"
+                  class="line-clamp-1 font-medium text-highlighted hover:underline"
                   :title="row.title"
                 >
                   {{ row.title }}
@@ -383,14 +390,14 @@ function scoreColor(score: number): string {
             </template>
 
             <template #category-data="{ row }">
-              <UBadge v-if="row.category" color="success" variant="subtle" size="xs">
+              <UBadge v-if="row.category" color="neutral" variant="soft" size="xs">
                 {{ row.category }}
               </UBadge>
             </template>
 
             <template #tags-data="{ row }">
               <div class="max-w-xs flex flex-wrap gap-1">
-                <UBadge v-for="tag in row.tags" :key="tag" variant="subtle" color="secondary" size="xs">
+                <UBadge v-for="tag in row.tags" :key="tag" variant="subtle" color="neutral" size="xs">
                   {{ tag }}
                 </UBadge>
               </div>
@@ -413,7 +420,7 @@ function scoreColor(score: number): string {
             </template>
 
             <template #create_time-data="{ row }">
-              <span class="text-sm text-muted">{{ formatTime(row.create_time) }}</span>
+              <span class="font-mono text-xs text-muted">{{ formatTime(row.create_time) }}</span>
             </template>
           </UTable>
         </div>

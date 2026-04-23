@@ -6,6 +6,12 @@ import type { CommentResponse, ReplyResponse } from '~/types/comment';
 import type { ParsedCredential } from '~/types/credential';
 import type { Preferences } from '~/types/preferences';
 import { BaseDownloader } from '~/utils/download/BaseDownloader';
+import {
+  logPrivateProxyError,
+  logPrivateProxyRequest,
+  logPrivateProxyResponse,
+  logPrivateProxySelection,
+} from '~/utils/download/proxy-debug';
 import { resolveArticle, resolveHtmlAsset } from '~/utils/download/server-runtime';
 import type { DownloadMetadata, DownloadOptions } from './types';
 
@@ -436,14 +442,53 @@ export class Downloader extends BaseDownloader {
 
       const Authorization = (preferences.value as Preferences).privateProxyAuthorization || '';
       const url = `https://mp.weixin.qq.com/mp/appmsg_comment?action=getcomment&__biz=${targetCredential.biz}&comment_id=${commentID}&uin=${targetCredential.uin}&key=${targetCredential.key}&pass_ticket=${targetCredential.pass_ticket}&buffer=${buffer}&offset=1&limit=100&f=json`;
+      logPrivateProxySelection({
+        context: 'comments',
+        targetUrl: url,
+        proxy,
+        proxySource: this.proxySource,
+        authorization: Authorization,
+      });
       const proxyUrl = `${proxy}?url=${encodeURIComponent(url)}&authorization=${Authorization}`;
-      const response = (await Promise.race([
-        fetch(proxyUrl, {
-          signal: abortController.signal,
-          referrerPolicy: 'unsafe-url',
-        }),
-        timeout(this.options.timeout),
-      ])) as Response;
+      const debugStartedAt = logPrivateProxyRequest({
+        context: 'comments',
+        targetUrl: url,
+        proxy,
+        proxySource: this.proxySource,
+        authorization: Authorization,
+      });
+      let response: Response;
+
+      try {
+        response = (await Promise.race([
+          fetch(proxyUrl, {
+            signal: abortController.signal,
+            referrerPolicy: 'unsafe-url',
+          }),
+          timeout(this.options.timeout),
+        ])) as Response;
+      } catch (error) {
+        logPrivateProxyError({
+          context: 'comments',
+          targetUrl: url,
+          proxy,
+          proxySource: this.proxySource,
+          authorization: Authorization,
+          error,
+          startedAt: debugStartedAt,
+        });
+        throw error;
+      }
+
+      logPrivateProxyResponse({
+        context: 'comments',
+        targetUrl: url,
+        proxy,
+        proxySource: this.proxySource,
+        authorization: Authorization,
+        response,
+        startedAt: debugStartedAt,
+      });
 
       if (!response || !response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -475,14 +520,53 @@ export class Downloader extends BaseDownloader {
 
       const Authorization = (preferences.value as Preferences).privateProxyAuthorization || '';
       const url = `https://mp.weixin.qq.com/mp/appmsg_comment?action=getcommentreply&__biz=${targetCredential.biz}&comment_id=${commentID}&uin=${targetCredential.uin}&key=${targetCredential.key}&pass_ticket=${targetCredential.pass_ticket}&content_id=${contentID}&max_reply_id=${maxReplyID}&limit=100&f=json`;
+      logPrivateProxySelection({
+        context: 'comment-replies',
+        targetUrl: url,
+        proxy,
+        proxySource: this.proxySource,
+        authorization: Authorization,
+      });
       const proxyUrl = `${proxy}?url=${encodeURIComponent(url)}&authorization=${Authorization}`;
-      const response = (await Promise.race([
-        fetch(proxyUrl, {
-          signal: abortController.signal,
-          referrerPolicy: 'unsafe-url',
-        }),
-        timeout(this.options.timeout),
-      ])) as Response;
+      const debugStartedAt = logPrivateProxyRequest({
+        context: 'comment-replies',
+        targetUrl: url,
+        proxy,
+        proxySource: this.proxySource,
+        authorization: Authorization,
+      });
+      let response: Response;
+
+      try {
+        response = (await Promise.race([
+          fetch(proxyUrl, {
+            signal: abortController.signal,
+            referrerPolicy: 'unsafe-url',
+          }),
+          timeout(this.options.timeout),
+        ])) as Response;
+      } catch (error) {
+        logPrivateProxyError({
+          context: 'comment-replies',
+          targetUrl: url,
+          proxy,
+          proxySource: this.proxySource,
+          authorization: Authorization,
+          error,
+          startedAt: debugStartedAt,
+        });
+        throw error;
+      }
+
+      logPrivateProxyResponse({
+        context: 'comment-replies',
+        targetUrl: url,
+        proxy,
+        proxySource: this.proxySource,
+        authorization: Authorization,
+        response,
+        startedAt: debugStartedAt,
+      });
 
       if (!response || !response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);

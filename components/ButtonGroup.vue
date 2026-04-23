@@ -23,7 +23,7 @@ const props = defineProps<Props>();
 const items = [
   props.items.map(item => ({
     label: item.label,
-    click() {
+    onSelect() {
       emit(item.event);
     },
     disabled: item.disabled,

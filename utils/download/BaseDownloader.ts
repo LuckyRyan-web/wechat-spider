@@ -6,6 +6,14 @@ import type { Preferences } from '~/types/preferences';
 import { bestConcurrencyCount } from '~/utils';
 import { DEFAULT_OPTIONS } from './constants';
 import { ProxyManager } from './ProxyManager';
+import {
+  isPrivateProxyDebugEnabled,
+  logPrivateProxyError,
+  logPrivateProxyRequest,
+  logPrivateProxyResponse,
+  logPrivateProxySelection,
+  type ProxyDebugSource,
+} from './proxy-debug';
 import type { Callback, DownloaderStatus, DownloadOptions } from './types';
 
 const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
@@ -28,16 +36,15 @@ export class BaseDownloader {
   protected isRunning: boolean;
   protected readonly abortControllers: Map<string, AbortController>; // 每个文章url对应一个controller，方便进行取消
   public readonly proxyManager: ProxyManager;
+  protected readonly proxySource: ProxyDebugSource;
   protected events: Map<string, Callback[]>;
 
   constructor(urls: string[], options: DownloadOptions = {}) {
     this.validateInputs(urls);
 
-    const proxies = (preferences.value as Preferences).privateProxyList || [];
-    if (proxies.length === 0) {
-      // 如果没有配置私有代理，则使用公共代理
-      proxies.push(...PUBLIC_PROXY_LIST);
-    }
+    const privateProxies = (preferences.value as Preferences).privateProxyList || [];
+    const proxies = privateProxies.length > 0 ? [...privateProxies] : [...PUBLIC_PROXY_LIST];
+    this.proxySource = privateProxies.length > 0 ? 'private' : 'public';
 
     this.urls = [...urls].reverse();
     this.pending = new Set();
@@ -129,6 +136,17 @@ export class BaseDownloader {
 
   // 代理下载失败时的处理逻辑
   protected async handleDownloadFailure(proxy: string, url: string, attempt: number, error: any): Promise<void> {
+    const message = error instanceof Error ? error.message : String(error);
+    if (isPrivateProxyDebugEnabled()) {
+      console.log('[private-proxy] retry', {
+        proxy,
+        proxySource: this.proxySource,
+        url,
+        attempt: attempt + 1,
+        nextAttempt: attempt + 2 <= this.options.maxRetries ? attempt + 2 : null,
+        message,
+      });
+    }
     this.proxyManager.recordFailure(proxy);
     console.warn(`Attempt ${attempt + 1} failed for ${url} using ${proxy}:`, error);
 
@@ -156,14 +174,57 @@ export class BaseDownloader {
       }
 
       const Authorization = (preferences.value as Preferences).privateProxyAuthorization || '';
+      logPrivateProxySelection({
+        context: withCredential ? 'download-with-credential' : 'download',
+        targetUrl: url,
+        proxy,
+        proxySource: this.proxySource,
+        authorization: Authorization,
+        headers,
+      });
       const proxyUrl = `${proxy}?url=${encodeURIComponent(url)}&headers=${encodeURIComponent(JSON.stringify(headers))}&authorization=${Authorization}`;
-      const response = (await Promise.race([
-        fetch(proxyUrl, {
-          signal: abortController.signal,
-          referrerPolicy: 'unsafe-url',
-        }),
-        timeout(this.options.timeout),
-      ])) as Response;
+      const debugStartedAt = logPrivateProxyRequest({
+        context: withCredential ? 'download-with-credential' : 'download',
+        targetUrl: url,
+        proxy,
+        proxySource: this.proxySource,
+        authorization: Authorization,
+        headers,
+      });
+      let response: Response;
+
+      try {
+        response = (await Promise.race([
+          fetch(proxyUrl, {
+            signal: abortController.signal,
+            referrerPolicy: 'unsafe-url',
+          }),
+          timeout(this.options.timeout),
+        ])) as Response;
+      } catch (error) {
+        logPrivateProxyError({
+          context: withCredential ? 'download-with-credential' : 'download',
+          targetUrl: url,
+          proxy,
+          proxySource: this.proxySource,
+          authorization: Authorization,
+          headers,
+          error,
+          startedAt: debugStartedAt,
+        });
+        throw error;
+      }
+
+      logPrivateProxyResponse({
+        context: withCredential ? 'download-with-credential' : 'download',
+        targetUrl: url,
+        proxy,
+        proxySource: this.proxySource,
+        authorization: Authorization,
+        headers,
+        response,
+        startedAt: debugStartedAt,
+      });
 
       if (!response || !response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);

@@ -1,6 +1,7 @@
 import { formatElapsedTime } from '#shared/utils/helpers';
 import toastFactory from '~/composables/toast';
 import { Downloader } from '~/utils/download/Downloader';
+import { isPrivateProxyDebugEnabled } from '~/utils/download/proxy-debug';
 import type { DownloaderStatus, DownloadMetadata } from '~/utils/download/types';
 
 export interface DownloadArticleOptions {
@@ -32,6 +33,30 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
 
   let downloader: Downloader | null = null;
 
+  function serializeProxyStatus(status: DownloaderStatus) {
+    return Array.from(status.proxy.entries()).map(([proxy, proxyStatus]) => ({
+      proxy,
+      failures: proxyStatus.failures,
+      lastUsed: proxyStatus.lastUsed,
+      cooldown: proxyStatus.cooldown,
+      totalUse: proxyStatus.totalUse,
+      totalSuccess: proxyStatus.totalSuccess,
+      totalFailures: proxyStatus.totalFailures,
+    }));
+  }
+
+  function logProxyStatus(
+    scope: 'html' | 'metadata' | 'comments' | 'fakeid',
+    stage: 'begin' | 'progress' | 'finish',
+    payload: Record<string, unknown>
+  ) {
+    if (!isPrivateProxyDebugEnabled()) {
+      return;
+    }
+
+    console.log(`[private-proxy][${scope}:${stage}]`, payload);
+  }
+
   // 抓取文章内容(html)
   async function downloadArticleHTML(urls: string[]) {
     if (urls.length === 0) {
@@ -48,6 +73,16 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         console.debug(
           `进度: (进行中:${status.pending.length} / 已完成:${status.completed.length} / 已失败:${status.failed.length} / 已删除:${status.deleted.length})`
         );
+        logProxyStatus('html', 'progress', {
+          url,
+          success,
+          pending: status.pending.length,
+          completed: status.completed.length,
+          failed: status.failed.length,
+          deleted: status.deleted.length,
+          proxyCount: status.proxy.size,
+          proxies: serializeProxyStatus(status),
+        });
         completed_count.value = status.completed.length;
         if (success && typeof options.onContent === 'function') {
           options.onContent(url);
@@ -65,11 +100,24 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
       });
       downloader.on('download:begin', () => {
         console.debug('开始抓取【文章内容】...');
+        logProxyStatus('html', 'begin', {
+          total: urls.length,
+          preview: urls.slice(0, 3),
+        });
         completed_count.value = 0;
         total_count.value = urls.length;
       });
       downloader.on('download:finish', (seconds: number, status: DownloaderStatus) => {
         console.debug('耗时:', formatElapsedTime(seconds));
+        logProxyStatus('html', 'finish', {
+          elapsed: formatElapsedTime(seconds),
+          pending: status.pending.length,
+          completed: status.completed.length,
+          failed: status.failed.length,
+          deleted: status.deleted.length,
+          proxyCount: status.proxy.size,
+          proxies: serializeProxyStatus(status),
+        });
         toast.success(
           '【文章内容】抓取完成',
           `本次抓取耗时 ${formatElapsedTime(seconds)}, 成功:${status.completed.length}, 失败:${status.failed.length}, 检测到已被删除:${status.deleted.length}`
@@ -105,6 +153,16 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         console.debug(
           `进度: (进行中:${status.pending.length} / 已完成:${status.completed.length} / 已失败:${status.failed.length} / 已删除:${status.deleted.length})`
         );
+        logProxyStatus('metadata', 'progress', {
+          url,
+          success,
+          pending: status.pending.length,
+          completed: status.completed.length,
+          failed: status.failed.length,
+          deleted: status.deleted.length,
+          proxyCount: status.proxy.size,
+          proxies: serializeProxyStatus(status),
+        });
         completed_count.value = status.completed.length;
       });
       downloader.on('download:metadata', (url: string, metadata: DownloadMetadata) => {
@@ -124,11 +182,24 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
       });
       downloader.on('download:begin', () => {
         console.debug('开始抓取【阅读量】...');
+        logProxyStatus('metadata', 'begin', {
+          total: urls.length,
+          preview: urls.slice(0, 3),
+        });
         completed_count.value = 0;
         total_count.value = urls.length;
       });
       downloader.on('download:finish', (seconds: number, status: DownloaderStatus) => {
         console.debug('耗时:', formatElapsedTime(seconds));
+        logProxyStatus('metadata', 'finish', {
+          elapsed: formatElapsedTime(seconds),
+          pending: status.pending.length,
+          completed: status.completed.length,
+          failed: status.failed.length,
+          deleted: status.deleted.length,
+          proxyCount: status.proxy.size,
+          proxies: serializeProxyStatus(status),
+        });
         toast.success(
           '【阅读量】抓取完成',
           `本次抓取耗时 ${formatElapsedTime(seconds)}, 成功:${status.completed.length}, 失败:${status.failed.length}, 检测到已被删除:${status.deleted.length}`
@@ -161,6 +232,16 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         console.debug(
           `进度: (进行中:${status.pending.length} / 已完成:${status.completed.length} / 已失败:${status.failed.length} / 已删除:${status.deleted.length})`
         );
+        logProxyStatus('comments', 'progress', {
+          url,
+          success,
+          pending: status.pending.length,
+          completed: status.completed.length,
+          failed: status.failed.length,
+          deleted: status.deleted.length,
+          proxyCount: status.proxy.size,
+          proxies: serializeProxyStatus(status),
+        });
         completed_count.value = status.completed.length;
         if (success && typeof options.onComment === 'function') {
           options.onComment(url);
@@ -168,11 +249,24 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
       });
       downloader.on('download:begin', () => {
         console.debug('开始抓取【留言内容】...');
+        logProxyStatus('comments', 'begin', {
+          total: urls.length,
+          preview: urls.slice(0, 3),
+        });
         completed_count.value = 0;
         total_count.value = urls.length;
       });
       downloader.on('download:finish', (seconds: number, status: DownloaderStatus) => {
         console.debug('耗时:', formatElapsedTime(seconds));
+        logProxyStatus('comments', 'finish', {
+          elapsed: formatElapsedTime(seconds),
+          pending: status.pending.length,
+          completed: status.completed.length,
+          failed: status.failed.length,
+          deleted: status.deleted.length,
+          proxyCount: status.proxy.size,
+          proxies: serializeProxyStatus(status),
+        });
         toast.success(
           '【留言内容】抓取完成',
           `本次抓取耗时 ${formatElapsedTime(seconds)}, 成功:${status.completed.length}, 失败:${status.failed.length}`
@@ -205,10 +299,24 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         console.debug(
           `进度: (进行中:${status.pending.length} / 已完成:${status.completed.length} / 已失败:${status.failed.length})`
         );
+        logProxyStatus('fakeid', 'progress', {
+          url,
+          success,
+          pending: status.pending.length,
+          completed: status.completed.length,
+          failed: status.failed.length,
+          deleted: status.deleted.length,
+          proxyCount: status.proxy.size,
+          proxies: serializeProxyStatus(status),
+        });
         completed_count.value = status.completed.length;
       });
       downloader.on('download:begin', () => {
         console.debug('开始修复 fakeid ...');
+        logProxyStatus('fakeid', 'begin', {
+          total: urls.length,
+          preview: urls.slice(0, 3),
+        });
         completed_count.value = 0;
         total_count.value = urls.length;
       });
@@ -220,6 +328,15 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
       });
       downloader.on('download:finish', (seconds: number, status: DownloaderStatus) => {
         console.debug('耗时:', formatElapsedTime(seconds));
+        logProxyStatus('fakeid', 'finish', {
+          elapsed: formatElapsedTime(seconds),
+          pending: status.pending.length,
+          completed: status.completed.length,
+          failed: status.failed.length,
+          deleted: status.deleted.length,
+          proxyCount: status.proxy.size,
+          proxies: serializeProxyStatus(status),
+        });
         toast.success(
           '【fakeid】修复完成',
           `本次耗时 ${formatElapsedTime(seconds)}, 成功:${status.completed.length}, 失败:${status.failed.length}`

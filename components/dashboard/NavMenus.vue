@@ -34,13 +34,13 @@ const items: NavigationMenuItem[][] = [
     :ui="{
       root: 'w-full',
       list: 'w-full',
-      label: 'px-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-dimmed',
+      label: 'px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted',
       item: 'w-full',
-      link: 'min-h-11 rounded-xl px-3 py-2.5',
-      linkLeadingIcon: 'size-5',
+      link: 'min-h-10 rounded-lg px-3 py-2 text-sm',
+      linkLeadingIcon: 'size-4',
       linkLabel: 'truncate',
-      separator: 'my-2',
-      content: 'rounded-xl border border-default bg-default p-1 shadow-lg',
+      separator: 'my-3',
+      content: 'rounded-lg border border-default bg-default p-1 shadow-sm',
     }"
   />
 </template>

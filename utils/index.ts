@@ -5,6 +5,12 @@ import { request } from '#shared/utils/request';
 import { getComment } from '~/apis';
 import type { DownloadableArticle } from '~/types/types';
 import type { AudioResource, VideoPageInfo } from '~/types/video';
+import {
+  logPrivateProxyError,
+  logPrivateProxyRequest,
+  logPrivateProxySuccess,
+  type ProxyDebugSource,
+} from '~/utils/download/proxy-debug';
 import * as pool from '~/utils/pool';
 import { extractCommentId } from './comment';
 
@@ -21,7 +27,8 @@ async function downloadAssetWithProxy<T extends Blob | string>(
   url: string,
   proxy: string | undefined,
   withCredential = false,
-  timeout = 30
+  timeout = 30,
+  proxySource: ProxyDebugSource = proxy ? 'unknown' : 'direct'
 ) {
   const headers: Record<string, string> = {};
   if (withCredential) {
@@ -34,11 +41,42 @@ async function downloadAssetWithProxy<T extends Blob | string>(
     ? `${proxy}?url=${encodeURIComponent(url)}&headers=${encodeURIComponent(JSON.stringify(headers))}`
     : url;
   targetURL = targetURL.replace(/^http:\/\//, 'https://');
-
-  return await request<T>(targetURL, {
-    timeout: timeout * 1000,
-    referrerPolicy: 'unsafe-url',
+  const debugStartedAt = logPrivateProxyRequest({
+    context: proxy ? 'legacy-download' : 'legacy-direct-download',
+    targetUrl: url,
+    proxy,
+    proxySource,
+    headers,
   });
+
+  try {
+    const data = await request<T>(targetURL, {
+      timeout: timeout * 1000,
+      referrerPolicy: 'unsafe-url',
+    });
+
+    logPrivateProxySuccess({
+      context: proxy ? 'legacy-download' : 'legacy-direct-download',
+      targetUrl: url,
+      proxy,
+      proxySource,
+      headers,
+      startedAt: debugStartedAt,
+    });
+
+    return data;
+  } catch (error) {
+    logPrivateProxyError({
+      context: proxy ? 'legacy-download' : 'legacy-direct-download',
+      targetUrl: url,
+      proxy,
+      proxySource,
+      headers,
+      error,
+      startedAt: debugStartedAt,
+    });
+    throw error;
+  }
 }
 
 /**
@@ -50,8 +88,8 @@ async function downloadArticleHTML(articleURL: string, title?: string) {
   let html = '';
   const parser = new DOMParser();
 
-  const htmlDownloadFn = async (url: string, proxy: string) => {
-    const fullHTML = await downloadAssetWithProxy<string>(url, proxy, true);
+  const htmlDownloadFn = async (url: string, proxy: string, proxySource: ProxyDebugSource) => {
+    const fullHTML = await downloadAssetWithProxy<string>(url, proxy, true, 30, proxySource);
 
     // 验证是否下载完整
     const document = parser.parseFromString(fullHTML, 'text/html');
@@ -89,8 +127,8 @@ export async function downloadArticleHTMLs(articles: DownloadableArticle[], call
   const parser = new DOMParser();
   const results: DownloadableArticle[] = [];
 
-  const htmlDownloadFn = async (article: DownloadableArticle, proxy: string) => {
-    const fullHTML = await downloadAssetWithProxy<string>(article.url, proxy, true);
+  const htmlDownloadFn = async (article: DownloadableArticle, proxy: string, proxySource: ProxyDebugSource) => {
+    const fullHTML = await downloadAssetWithProxy<string>(article.url, proxy, true, 30, proxySource);
 
     // 验证是否下载完整
     const document = parser.parseFromString(fullHTML, 'text/html');
@@ -514,8 +552,8 @@ export async function packHTMLAssets(fakeid: string, html: string, title: string
 
         // 下载资源
         const videoURLMap = new Map<string, string>();
-        const resourceDownloadFn = async (url: string, proxy: string) => {
-          const videoData = await downloadAssetWithProxy<Blob>(url, proxy, false, 10);
+        const resourceDownloadFn = async (url: string, proxy: string, proxySource: ProxyDebugSource) => {
+          const videoData = await downloadAssetWithProxy<Blob>(url, proxy, false, 10, proxySource);
           const uuid = new Date().getTime() + Math.random().toString();
           const ext = mime.getExtension(videoData.type);
           zip.file(`assets/${uuid}.${ext}`, videoData);
@@ -542,8 +580,8 @@ export async function packHTMLAssets(fakeid: string, html: string, title: string
   // 下载内嵌音频
   const mpAudioEls = $jsArticleContent.querySelectorAll<HTMLElement>('mp-common-mpaudio');
   if (mpAudioEls.length > 0) {
-    const audioResourceDownloadFn = async (asset: AudioResource, proxy: string) => {
-      const audioData = await downloadAssetWithProxy<Blob>(asset.url, proxy, false, 10);
+    const audioResourceDownloadFn = async (asset: AudioResource, proxy: string, proxySource: ProxyDebugSource) => {
+      const audioData = await downloadAssetWithProxy<Blob>(asset.url, proxy, false, 10, proxySource);
       const uuid = asset.uuid;
       const ext = mime.getExtension(audioData.type);
       zip.file(`assets/${uuid}.${ext}`, audioData);
@@ -605,8 +643,8 @@ export async function packHTMLAssets(fakeid: string, html: string, title: string
 
     // 下载资源
     const videoURLMap = new Map<string, string>();
-    const resourceDownloadFn = async (url: string, proxy: string) => {
-      const videoData = await downloadAssetWithProxy<Blob>(url, proxy, false, 10);
+    const resourceDownloadFn = async (url: string, proxy: string, proxySource: ProxyDebugSource) => {
+      const videoData = await downloadAssetWithProxy<Blob>(url, proxy, false, 10, proxySource);
       const uuid = new Date().getTime() + Math.random().toString();
       const ext = mime.getExtension(videoData.type);
       zip.file(`assets/${uuid}.${ext}`, videoData);
@@ -651,13 +689,13 @@ export async function packHTMLAssets(fakeid: string, html: string, title: string
   }
 
   // 下载所有的图片
-  const imgDownloadFn = async (img: HTMLImageElement, proxy: string) => {
+  const imgDownloadFn = async (img: HTMLImageElement, proxy: string, proxySource: ProxyDebugSource) => {
     const url = img.getAttribute('src') || img.getAttribute('data-src');
     if (!url) {
       return 0;
     }
 
-    const imgData = await downloadAssetWithProxy<Blob>(url, proxy, false, 10);
+    const imgData = await downloadAssetWithProxy<Blob>(url, proxy, false, 10, proxySource);
     const uuid = new Date().getTime() + Math.random().toString();
     const ext = mime.getExtension(imgData.type);
     zip.file(`assets/${uuid}.${ext}`, imgData);
@@ -687,8 +725,8 @@ export async function packHTMLAssets(fakeid: string, html: string, title: string
   );
   if (bgImageURLs.size > 0) {
     // 下载背景图片
-    const bgImgDownloadFn = async (url: string, proxy: string) => {
-      const imgData = await downloadAssetWithProxy<Blob>(url, proxy, false, 10);
+    const bgImgDownloadFn = async (url: string, proxy: string, proxySource: ProxyDebugSource) => {
+      const imgData = await downloadAssetWithProxy<Blob>(url, proxy, false, 10, proxySource);
       const uuid = new Date().getTime() + Math.random().toString();
       const ext = mime.getExtension(imgData.type);
 

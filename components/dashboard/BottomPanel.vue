@@ -5,7 +5,7 @@ import LoginModal from '~/components/modal/Login.vue';
 import { IMAGE_PROXY } from '~/config';
 import type { LogoutResponse } from '~/types/types';
 
-const props = defineProps<{
+defineProps<{
   collapsed?: boolean;
 }>();
 
@@ -117,9 +117,14 @@ onUnmounted(() => {
 <template>
   <div v-if="collapsed" class="flex w-full flex-col items-center gap-2">
     <UTooltip v-if="loginAccount" :text="accountLabel">
-      <div class="dashboard-session__avatar">
+      <div class="flex items-center justify-center rounded-full border border-default bg-elevated/50 p-1">
         <UAvatar v-if="avatarSrc" :src="avatarSrc" :alt="accountLabel" size="md" />
-        <span v-else class="dashboard-session__avatar-fallback">{{ avatarFallback }}</span>
+        <span
+          v-else
+          class="inline-flex size-8 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+        >
+          {{ avatarFallback }}
+        </span>
       </div>
     </UTooltip>
 
@@ -135,28 +140,31 @@ onUnmounted(() => {
     </UTooltip>
   </div>
 
-  <div v-else class="dashboard-session">
-    <div class="dashboard-session__header">
-      <div>
-        <p class="dashboard-session__eyebrow">Session</p>
-        <p class="dashboard-session__title">{{ loginAccount ? '公众号登录状态' : '连接公众号账号' }}</p>
+  <div v-else class="w-full rounded-lg border border-default bg-elevated/30 p-3">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Session</p>
+        <p class="mt-1 text-sm font-semibold text-highlighted">{{ loginAccount ? '公众号登录状态' : '连接公众号账号' }}</p>
       </div>
 
       <UBadge
         :color="loginAccount ? (warning ? 'warning' : 'success') : 'neutral'"
         variant="subtle"
-        class="rounded-full"
+        size="sm"
       >
         {{ sessionStatus }}
       </UBadge>
     </div>
 
-    <div class="dashboard-session__body">
+    <div class="mt-3 flex flex-col gap-3">
       <template v-if="loginAccount">
-        <div class="dashboard-session__account">
-          <div class="dashboard-session__avatar">
+        <div class="flex items-center gap-3">
+          <div class="shrink-0">
             <UAvatar v-if="avatarSrc" :src="avatarSrc" :alt="accountLabel" size="lg" />
-            <span v-else class="dashboard-session__avatar-fallback dashboard-session__avatar-fallback--large">
+            <span
+              v-else
+              class="inline-flex size-10 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
+            >
               {{ avatarFallback }}
             </span>
           </div>
@@ -176,7 +184,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="dashboard-session__meta">
+        <div class="flex items-center justify-between gap-3 rounded-md border border-default bg-default/70 px-3 py-2">
           <span class="text-sm text-muted">登录信息剩余</span>
           <span
             class="font-mono text-sm font-semibold"
@@ -208,109 +216,3 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
-
-<style scoped>
-.dashboard-session {
-  width: 100%;
-  border-radius: 1.25rem;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(255, 255, 255, 0.72);
-  padding: 0.95rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.56);
-}
-
-.dashboard-session__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.dashboard-session__eyebrow {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: #0369a1;
-}
-
-.dashboard-session__title {
-  margin-top: 0.35rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.dashboard-session__body {
-  margin-top: 0.95rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.dashboard-session__account {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-}
-
-.dashboard-session__meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  border-radius: 1rem;
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  background: rgba(248, 250, 252, 0.8);
-  padding: 0.75rem 0.85rem;
-}
-
-.dashboard-session__avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.dashboard-session__avatar-fallback {
-  display: inline-flex;
-  height: 2rem;
-  width: 2rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: rgba(14, 165, 233, 0.12);
-  color: #0369a1;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.dashboard-session__avatar-fallback--large {
-  height: 2.5rem;
-  width: 2.5rem;
-  font-size: 0.9rem;
-}
-
-:global(.dark) .dashboard-session {
-  border-color: rgba(148, 163, 184, 0.18);
-  background: rgba(15, 23, 42, 0.74);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
-:global(.dark) .dashboard-session__eyebrow {
-  color: #7dd3fc;
-}
-
-:global(.dark) .dashboard-session__title {
-  color: #f8fafc;
-}
-
-:global(.dark) .dashboard-session__meta {
-  border-color: rgba(148, 163, 184, 0.16);
-  background: rgba(2, 6, 23, 0.34);
-}
-
-:global(.dark) .dashboard-session__avatar-fallback {
-  background: rgba(56, 189, 248, 0.16);
-  color: #bae6fd;
-}
-</style>
