@@ -1,47 +1,49 @@
 <template>
   <USlideover v-model:open="isOpen" side="left" :ui="{ overlay: 'bg-zinc-400/75' }">
-    <div
-      class="rounded-lg divide-y divide-gray-100 dark:divide-gray-800 shadow bg-white dark:bg-gray-900 flex flex-col flex-1 overflow-y-scroll"
-    >
-      <div class="sticky top-0 bg-white py-4 px-2 shadow">
-        <SearchAccountForm v-model="accountQuery" @search="searchAccount" />
-      </div>
-      <div class="flex-1">
-        <ul class="divide-y antialiased">
-          <li
-            v-for="account in accountList"
-            :key="account.fakeid"
-            class="flex items-center px-2 py-4 hover:bg-slate-50 hover:cursor-pointer"
-            @click="selectAccount(account)"
-          >
-            <img class="size-20 mr-2" :src="account.round_head_img" alt="" />
-            <div class="flex-1">
-              <div class="flex justify-between">
-                <p class="font-semibold">{{ account.nickname }}</p>
-                <p class="text-sky-500 font-medium">
-                  {{ ACCOUNT_TYPE[account.service_type] }}
-                </p>
+    <template #content>
+      <div
+        class="rounded-lg divide-y divide-gray-100 dark:divide-gray-800 shadow bg-white dark:bg-gray-900 flex flex-col flex-1 overflow-y-scroll"
+      >
+        <div class="sticky top-0 bg-white py-4 px-2 shadow">
+          <SearchAccountForm v-model="accountQuery" @search="searchAccount" />
+        </div>
+        <div class="flex-1">
+          <ul class="divide-y antialiased">
+            <li
+              v-for="account in accountList"
+              :key="account.fakeid"
+              class="flex items-center px-2 py-4 hover:bg-slate-50 hover:cursor-pointer"
+              @click="selectAccount(account)"
+            >
+              <img class="size-20 mr-2" :src="account.round_head_img" alt="" />
+              <div class="flex-1">
+                <div class="flex justify-between">
+                  <p class="font-semibold">{{ account.nickname }}</p>
+                  <p class="text-sky-500 font-medium">
+                    {{ ACCOUNT_TYPE[account.service_type] }}
+                  </p>
+                </div>
+                <p class="text-gray-500 text-sm">微信号: {{ account.alias || '未设置' }}</p>
+                <p class="text-sm mt-2">{{ account.signature }}</p>
               </div>
-              <p class="text-gray-500 text-sm">微信号: {{ account.alias || '未设置' }}</p>
-              <p class="text-sm mt-2">{{ account.signature }}</p>
-            </div>
-          </li>
-        </ul>
+            </li>
+          </ul>
 
-        <p v-if="loading" class="flex justify-center items-center my-2 py-2">
-          <Loader :size="28" class="animate-spin text-slate-500" />
-        </p>
-        <p v-else-if="noMoreData" class="text-center mt-2 py-2 text-slate-400">已全部加载完毕</p>
-        <button
-          v-else-if="accountList.length > 0"
-          @click="loadData"
-          class="block mx-auto my-2 h-10 px-6 font-semibold rounded-md border border-slate-200 text-slate-900 dark:text-slate-300 hover:border-slate-400"
-          type="button"
-        >
-          加载更多
-        </button>
+          <p v-if="loading" class="flex justify-center items-center my-2 py-2">
+            <Loader :size="28" class="animate-spin text-slate-500" />
+          </p>
+          <p v-else-if="noMoreData" class="text-center mt-2 py-2 text-slate-400">已全部加载完毕</p>
+          <button
+            v-else-if="accountList.length > 0"
+            @click="loadData"
+            class="block mx-auto my-2 h-10 px-6 font-semibold rounded-md border border-slate-200 text-slate-900 dark:text-slate-300 hover:border-slate-400"
+            type="button"
+          >
+            加载更多
+          </button>
+        </div>
       </div>
-    </div>
+    </template>
   </USlideover>
 </template>
 

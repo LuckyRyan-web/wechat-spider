@@ -27,19 +27,21 @@ function onCancel() {
 
 <template>
   <UModal :dismissible="false">
-    <UCard>
-      <div class="flex items-center gap-2 font-medium text-lg">
-        <UIcon :name="icon" class="size-10 text-rose-500" />
-        <span>{{ title }}</span>
-      </div>
-      <div v-if="description" class="my-5">{{ description }}</div>
-
-      <template #footer>
-        <div class="flex justify-end space-x-3">
-          <UButton color="white" class="px-3" @click="onCancel">取消</UButton>
-          <UButton color="rose" class="px-3" @click="onConfirm">确定</UButton>
+    <template #content>
+      <UCard>
+        <div class="flex items-center gap-2 font-medium text-lg">
+          <UIcon :name="icon" class="size-10 text-rose-500" />
+          <span>{{ title }}</span>
         </div>
-      </template>
-    </UCard>
+        <div v-if="description" class="my-5">{{ description }}</div>
+
+        <template #footer>
+          <div class="flex justify-end space-x-3">
+            <UButton color="white" class="px-3" @click="onCancel">取消</UButton>
+            <UButton color="rose" class="px-3" @click="onConfirm">确定</UButton>
+          </div>
+        </template>
+      </UCard>
+    </template>
   </UModal>
 </template>

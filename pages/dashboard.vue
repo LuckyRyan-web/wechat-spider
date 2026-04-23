@@ -9,7 +9,9 @@
       <div class="dashboard-main__frame">
         <header class="dashboard-main__topbar">
           <div class="dashboard-title">
+            <p class="dashboard-title__eyebrow">{{ currentPageMeta.eyebrow }}</p>
             <div id="title"></div>
+            <p class="dashboard-title__description">{{ currentPageMeta.description }}</p>
           </div>
           <GlobalActions />
         </header>
@@ -25,8 +27,53 @@
 </template>
 
 <script setup lang="ts">
+const route = useRoute();
+
 import GlobalActions from '~/components/dashboard/Actions.vue';
 import SideBar from '~/components/dashboard/SideBar.vue';
+
+const pageMetaMap: Record<string, { eyebrow: string; description: string }> = {
+  '/dashboard/account': {
+    eyebrow: 'Account Workspace',
+    description: '管理公众号来源、同步范围与批量同步动作。',
+  },
+  '/dashboard/article': {
+    eyebrow: 'Article Pipeline',
+    description: '筛选公众号文章、安排下载任务，并查看同步进度。',
+  },
+  '/dashboard/single': {
+    eyebrow: 'Single Capture',
+    description: '按单篇文章快速拉取正文、评论与导出结果。',
+  },
+  '/dashboard/album': {
+    eyebrow: 'Album Import',
+    description: '批量处理合集文章，并保持文章目录一致性。',
+  },
+  '/dashboard/crawled': {
+    eyebrow: 'Synced Library',
+    description: '查看本地缓存正文、导出内容并触发 AI 分析。',
+  },
+  '/dashboard/analysis': {
+    eyebrow: 'Analysis Center',
+    description: '聚合文章分析结果，按分类、风格和摘要回看内容。',
+  },
+  '/dashboard/manage': {
+    eyebrow: 'Operations Center',
+    description: '配置监控账号、定时抓取策略与任务历史。',
+  },
+  '/dashboard/settings': {
+    eyebrow: 'Workspace Settings',
+    description: '维护导出、调试、AI 与同步相关配置。',
+  },
+};
+
+const currentPageMeta = computed(
+  () =>
+    pageMetaMap[route.path] || {
+      eyebrow: 'Dashboard Workspace',
+      description: '在统一工作区内管理公众号采集、同步与导出流程。',
+    }
+);
 </script>
 
 <style scoped>
@@ -87,13 +134,13 @@ import SideBar from '~/components/dashboard/SideBar.vue';
 
 .dashboard-main__topbar {
   display: flex;
-  min-height: 88px;
+  min-height: 96px;
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
   border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-  padding: 1.5rem 1.75rem 1.25rem;
+  padding: 1.1rem 1.75rem 1rem;
 }
 
 .dashboard-title {
@@ -110,11 +157,19 @@ import SideBar from '~/components/dashboard/SideBar.vue';
 }
 
 .dashboard-title :deep(h1) {
-  margin-top: 0.35rem;
-  font-size: clamp(1.85rem, 2.4vw, 2.4rem);
-  line-height: 1;
+  margin-top: 0.25rem;
+  font-size: clamp(1.8rem, 2.2vw, 2.25rem);
+  line-height: 1.05;
   letter-spacing: -0.05em;
   color: #0f172a;
+}
+
+.dashboard-title__description {
+  margin: 0.45rem 0 0;
+  max-width: 38rem;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: #64748b;
 }
 
 .dashboard-main__content {
@@ -143,11 +198,17 @@ import SideBar from '~/components/dashboard/SideBar.vue';
   }
 
   .dashboard-main__topbar {
+    align-items: flex-start;
     padding: 1rem 1rem 0.9rem;
   }
 
   .dashboard-main__content {
     padding: 0;
+  }
+
+  .dashboard-title__description {
+    max-width: none;
+    font-size: 0.88rem;
   }
 }
 </style>

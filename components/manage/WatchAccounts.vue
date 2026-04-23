@@ -346,98 +346,102 @@ onMounted(() => loadAccounts());
     </section>
 
     <UModal v-model:open="addOpen">
-      <UCard>
-        <template #header>
-          <div>
-            <h3 class="text-base font-semibold">添加监控公众号</h3>
-            <p class="text-xs text-gray-500">从已同步文章目录的公众号中选择一个加入定时监控</p>
-          </div>
-        </template>
+      <template #content>
+        <UCard>
+          <template #header>
+            <div>
+              <h3 class="text-base font-semibold">添加监控公众号</h3>
+              <p class="text-xs text-gray-500">从已同步文章目录的公众号中选择一个加入定时监控</p>
+            </div>
+          </template>
 
-        <div class="space-y-4">
-          <UAlert
-            v-if="!candidateLoading && addableCandidates.length === 0"
-            color="orange"
-            variant="soft"
-            icon="i-lucide:info"
-            title="暂无可添加公众号"
-            description="请先在“已同步文章目录”中保留至少一个未加入监控的公众号，或先同步公众号消息列表。"
-          />
-
-          <UFormGroup label="公众号" name="fakeid">
-            <USelectMenu
-              v-model="selectedAddFakeid"
-              :items="addAccountOptions"
-              value-key="value"
-              label-key="label"
-              :search-input="false"
-              placeholder="选择公众号"
-              :loading="candidateLoading"
-              :disabled="addableCandidates.length === 0"
+          <div class="space-y-4">
+            <UAlert
+              v-if="!candidateLoading && addableCandidates.length === 0"
+              color="orange"
+              variant="soft"
+              icon="i-lucide:info"
+              title="暂无可添加公众号"
+              description="请先在“已同步文章目录”中保留至少一个未加入监控的公众号，或先同步公众号消息列表。"
             />
-            <template v-if="selectedAddAccount" #help>
-              <span class="block">fakeid: {{ selectedAddAccount.fakeid }}</span>
-              <span v-if="selectedAddAccount.latest_title" class="block">
-                最近文章：{{ selectedAddAccount.latest_title }}
-              </span>
-              <span v-if="selectedAddAccount.latest_author_name" class="block">
-                作者标识：{{ selectedAddAccount.latest_author_name }}
-              </span>
-            </template>
-          </UFormGroup>
 
-          <UFormGroup label="爬取周期" name="crawl_cron" help="标准 cron 表达式，例如 0 20 * * *">
-            <UInput v-model="addForm.crawl_cron" placeholder="0 20 * * *" />
-          </UFormGroup>
-          <UFormGroup label="分析周期" name="analyze_cron" help="标准 cron 表达式，例如 0 22 * * *">
-            <UInput v-model="addForm.analyze_cron" placeholder="0 22 * * *" />
-          </UFormGroup>
-        </div>
+            <UFormGroup label="公众号" name="fakeid">
+              <USelectMenu
+                v-model="selectedAddFakeid"
+                :items="addAccountOptions"
+                value-key="value"
+                label-key="label"
+                :search-input="false"
+                placeholder="选择公众号"
+                :loading="candidateLoading"
+                :disabled="addableCandidates.length === 0"
+              />
+              <template v-if="selectedAddAccount" #help>
+                <span class="block">fakeid: {{ selectedAddAccount.fakeid }}</span>
+                <span v-if="selectedAddAccount.latest_title" class="block">
+                  最近文章：{{ selectedAddAccount.latest_title }}
+                </span>
+                <span v-if="selectedAddAccount.latest_author_name" class="block">
+                  作者标识：{{ selectedAddAccount.latest_author_name }}
+                </span>
+              </template>
+            </UFormGroup>
 
-        <template #footer>
-          <div class="flex justify-end gap-3">
-            <UButton color="white" @click="addOpen = false">取消</UButton>
-            <UButton
-              color="blue"
-              :loading="addLoading"
-              :disabled="!selectedAddAccount || candidateLoading"
-              @click="addAccount"
-            >
-              添加
-            </UButton>
+            <UFormGroup label="爬取周期" name="crawl_cron" help="标准 cron 表达式，例如 0 20 * * *">
+              <UInput v-model="addForm.crawl_cron" placeholder="0 20 * * *" />
+            </UFormGroup>
+            <UFormGroup label="分析周期" name="analyze_cron" help="标准 cron 表达式，例如 0 22 * * *">
+              <UInput v-model="addForm.analyze_cron" placeholder="0 22 * * *" />
+            </UFormGroup>
           </div>
-        </template>
-      </UCard>
+
+          <template #footer>
+            <div class="flex justify-end gap-3">
+              <UButton color="white" @click="addOpen = false">取消</UButton>
+              <UButton
+                color="blue"
+                :loading="addLoading"
+                :disabled="!selectedAddAccount || candidateLoading"
+                @click="addAccount"
+              >
+                添加
+              </UButton>
+            </div>
+          </template>
+        </UCard>
+      </template>
     </UModal>
 
     <UModal v-model:open="editOpen">
-      <UCard>
-        <template #header>
-          <div class="flex items-center justify-between gap-3">
-            <div>
-              <h3 class="text-base font-semibold">编辑监控配置</h3>
-              <p class="text-xs text-gray-500">{{ editForm.nickname }}</p>
+      <template #content>
+        <UCard>
+          <template #header>
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base font-semibold">编辑监控配置</h3>
+                <p class="text-xs text-gray-500">{{ editForm.nickname }}</p>
+              </div>
+              <code class="text-xs bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">{{ editForm.fakeid }}</code>
             </div>
-            <code class="text-xs bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">{{ editForm.fakeid }}</code>
-          </div>
-        </template>
+          </template>
 
-        <div class="space-y-4">
-          <UFormGroup label="爬取周期" name="crawl_cron" help="标准 cron 表达式，例如 0 20 * * *">
-            <UInput v-model="editForm.crawl_cron" placeholder="0 20 * * *" />
-          </UFormGroup>
-          <UFormGroup label="分析周期" name="analyze_cron" help="标准 cron 表达式，例如 0 22 * * *">
-            <UInput v-model="editForm.analyze_cron" placeholder="0 22 * * *" />
-          </UFormGroup>
-        </div>
-
-        <template #footer>
-          <div class="flex justify-end gap-3">
-            <UButton color="white" @click="editOpen = false">取消</UButton>
-            <UButton color="black" :loading="saveLoading" @click="saveAccount">保存</UButton>
+          <div class="space-y-4">
+            <UFormGroup label="爬取周期" name="crawl_cron" help="标准 cron 表达式，例如 0 20 * * *">
+              <UInput v-model="editForm.crawl_cron" placeholder="0 20 * * *" />
+            </UFormGroup>
+            <UFormGroup label="分析周期" name="analyze_cron" help="标准 cron 表达式，例如 0 22 * * *">
+              <UInput v-model="editForm.analyze_cron" placeholder="0 22 * * *" />
+            </UFormGroup>
           </div>
-        </template>
-      </UCard>
+
+          <template #footer>
+            <div class="flex justify-end gap-3">
+              <UButton color="white" @click="editOpen = false">取消</UButton>
+              <UButton color="black" :loading="saveLoading" @click="saveAccount">保存</UButton>
+            </div>
+          </template>
+        </UCard>
+      </template>
     </UModal>
   </div>
 </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { websiteName } from '~/config';
+import { dashboardTabsUi } from '~/utils/dashboard-ui';
 
 useHead({
   title: `任务管理 | ${websiteName}`,
@@ -53,8 +54,8 @@ const tabs = [
         </div>
 
         <div class="p-5">
-          <UTabs :items="tabs" class="w-full">
-            <template #item="{ item }">
+          <UTabs :items="tabs" value-key="key" default-value="watch" :ui="dashboardTabsUi" class="w-full">
+            <template #content="{ item }">
               <div class="pt-4">
                 <ManageWatchAccounts v-if="item.key === 'watch'" />
                 <ManageTaskHistory v-if="item.key === 'tasks'" />

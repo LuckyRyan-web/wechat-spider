@@ -95,17 +95,18 @@ function submit() {
     </UTooltip>
 
     <USlideover v-model:open="isOpen" :ui="{ content: 'max-w-[800px]' }">
-      <UCard
-        class="flex flex-col flex-1"
-        :ui="{
-          body: { base: 'overflow-y-scroll h-[calc(100vh-72px)]' },
-          ring: '',
-          divide: 'divide-y divide-gray-100 dark:divide-gray-800',
-        }"
-      >
-        <template #header>
-          <h1 class="font-semibold text-2xl">在线接口调试工具</h1>
-        </template>
+      <template #content>
+        <UCard
+          class="flex flex-col flex-1"
+          :ui="{
+            body: { base: 'overflow-y-scroll h-[calc(100vh-72px)]' },
+            ring: '',
+            divide: 'divide-y divide-gray-100 dark:divide-gray-800',
+          }"
+        >
+          <template #header>
+            <h1 class="font-semibold text-2xl">在线接口调试工具</h1>
+          </template>
 
         <div class="space-y-5">
           <div class="flex items-center gap-3">
@@ -183,7 +184,8 @@ function submit() {
             <CodeSegment :code="resp!" :lang="typeof resp === 'object' ? 'json' : 'xml'" />
           </div>
         </div>
-      </UCard>
+        </UCard>
+      </template>
     </USlideover>
   </div>
 </template>

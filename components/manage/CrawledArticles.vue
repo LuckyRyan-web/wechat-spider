@@ -821,57 +821,60 @@ onMounted(() => {
 
     <!-- HTML Preview Modal -->
     <USlideover v-model:open="previewOpen">
-      <UCard class="h-full flex flex-col">
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold line-clamp-1">{{ previewTitle }}</h3>
-            <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="previewOpen = false" />
-          </div>
-        </template>
+      <template #content>
+        <UCard class="h-full flex flex-col">
+          <template #header>
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-semibold line-clamp-1">{{ previewTitle }}</h3>
+              <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="previewOpen = false" />
+            </div>
+          </template>
 
-        <div v-if="previewLoading" class="flex items-center justify-center py-8">
-          <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-gray-400" />
-        </div>
-        <HtmlRenderer v-else :html="previewHtml" v-model:show="previewOpen" />
-      </UCard>
+          <div v-if="previewLoading" class="flex items-center justify-center py-8">
+            <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-gray-400" />
+          </div>
+          <HtmlRenderer v-else :html="previewHtml" v-model:show="previewOpen" />
+        </UCard>
+      </template>
     </USlideover>
 
     <!-- AI Analysis Modal -->
     <UModal v-model:open="analysisOpen">
-      <UCard>
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold line-clamp-1">AI 分析 - {{ analysisTitle }}</h3>
-            <div class="flex items-center gap-2">
-              <UButton
-                size="xs"
-                color="green"
-                :loading="analysisTriggering"
-                :disabled="analysisLoading"
-                @click="runAnalysis(false)"
-              >
-                {{ analysisResults.length > 0 ? '重新分析' : '开始分析' }}
-              </UButton>
-              <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="analysisOpen = false" />
+      <template #content>
+        <UCard>
+          <template #header>
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-semibold line-clamp-1">AI 分析 - {{ analysisTitle }}</h3>
+              <div class="flex items-center gap-2">
+                <UButton
+                  size="xs"
+                  color="green"
+                  :loading="analysisTriggering"
+                  :disabled="analysisLoading"
+                  @click="runAnalysis(false)"
+                >
+                  {{ analysisResults.length > 0 ? '重新分析' : '开始分析' }}
+                </UButton>
+                <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="analysisOpen = false" />
+              </div>
             </div>
+          </template>
+
+          <div v-if="analysisLoading" class="flex items-center justify-center py-8">
+            <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-gray-400" />
           </div>
-        </template>
 
-        <div v-if="analysisLoading" class="flex items-center justify-center py-8">
-          <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-gray-400" />
-        </div>
+          <div v-else-if="analysisResults.length === 0" class="text-center py-8 text-gray-400">
+            <UIcon name="i-lucide:brain" class="text-3xl mb-2" />
+            <p>暂无分析结果，点击上方「开始分析」触发 AI 分析</p>
+          </div>
 
-        <div v-else-if="analysisResults.length === 0" class="text-center py-8 text-gray-400">
-          <UIcon name="i-lucide:brain" class="text-3xl mb-2" />
-          <p>暂无分析结果，点击上方「开始分析」触发 AI 分析</p>
-        </div>
-
-        <div v-else class="space-y-4">
-          <div v-for="item in analysisResults" :key="item.type" class="border rounded-lg p-3 space-y-2">
-            <div class="flex items-center gap-2">
-              <UBadge color="blue" variant="subtle">{{ analysisLabels[item.type] || item.type }}</UBadge>
-              <span v-if="item.model" class="text-xs text-gray-400">{{ item.model }}</span>
-            </div>
+          <div v-else class="space-y-4">
+            <div v-for="item in analysisResults" :key="item.type" class="border rounded-lg p-3 space-y-2">
+              <div class="flex items-center gap-2">
+                <UBadge color="blue" variant="subtle">{{ analysisLabels[item.type] || item.type }}</UBadge>
+                <span v-if="item.model" class="text-xs text-gray-400">{{ item.model }}</span>
+              </div>
 
             <div v-if="item.type === 'summary'" class="space-y-2">
               <p class="text-sm">{{ (item.result as any).summary }}</p>
@@ -909,8 +912,9 @@ onMounted(() => {
               <pre class="text-xs overflow-auto whitespace-pre-wrap">{{ JSON.stringify(item.result, null, 2) }}</pre>
             </div>
           </div>
-        </div>
-      </UCard>
+          </div>
+        </UCard>
+      </template>
     </UModal>
   </div>
 </template>

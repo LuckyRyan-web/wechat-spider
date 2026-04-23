@@ -5,6 +5,9 @@ export default defineNuxtConfig({
   devtools: {
     enabled: false,
   },
+  ui: {
+    fonts: false,
+  },
   modules: ['@vueuse/nuxt', '@nuxt/ui', 'nuxt-monaco-editor', '@sentry/nuxt/module', 'nuxt-umami'],
   ssr: false,
   runtimeConfig: {

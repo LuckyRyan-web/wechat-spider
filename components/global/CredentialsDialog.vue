@@ -1,23 +1,26 @@
 <template>
   <USlideover v-model:open="open" :ui="{ content: 'max-w-[500px]' }">
-    <UCard
-      class="flex flex-col flex-1"
-      :ui="{ body: { base: 'flex-1' }, ring: '', divide: 'divide-y divide-gray-100 dark:divide-gray-800' }"
-    >
-      <template #header>
-        <div class="flex justify-between items-center">
-          <h2 class="font-bold text-2xl">抓取 Credentials</h2>
-        </div>
-      </template>
+    <template #content>
+      <UCard
+        class="flex flex-col flex-1"
+        :ui="{ body: { base: 'flex-1' }, ring: '', divide: 'divide-y divide-gray-100 dark:divide-gray-800' }"
+      >
+        <template #header>
+          <div class="flex justify-between items-center">
+            <h2 class="font-bold text-2xl">抓取 Credentials</h2>
+          </div>
+        </template>
 
-      <div>
-        <UTabs
-          :items="tabs"
-          :ui="{ list: { marker: { background: 'bg-blue-500 text-white' }, tab: { active: 'text-white' } } }"
-        >
-          <template #item="{ item }">
-            <div v-if="item.key === 'wxdown'" class="space-y-5">
-              <p class="flex items-center text-sm">
+        <div>
+          <UTabs
+            :items="tabs"
+            value-key="key"
+            default-value="wxdown"
+            :ui="{ list: { marker: { background: 'bg-blue-500 text-white' }, tab: { active: 'text-white' } } }"
+          >
+            <template #content="{ item }">
+              <div v-if="item.key === 'wxdown'" class="space-y-5">
+                <p class="flex items-center text-sm">
                 <span class="text-rose-500 font-semibold">所需软件：</span>
                 <UButton @click="downloadProgram" variant="ghost" color="gray"
                   >去下载 wxdown-service 程序
@@ -133,7 +136,8 @@
           </li>
         </ul>
       </div>
-    </UCard>
+      </UCard>
+    </template>
   </USlideover>
 </template>
 

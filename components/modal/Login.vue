@@ -126,25 +126,27 @@ async function bizLogin() {
 
 <template>
   <UModal :dismissible="false">
-    <UCard>
-      <template #header>
-        <h2 class="text-lg font-semibold">登录微信公众号</h2>
-        <UButton
-          square
-          variant="link"
-          color="gray"
-          icon="i-lucide:x"
-          class="absolute right-3 top-3"
-          @click="closeModal"
-        />
-      </template>
+    <template #content>
+      <UCard>
+        <template #header>
+          <h2 class="text-lg font-semibold">登录微信公众号</h2>
+          <UButton
+            square
+            variant="link"
+            color="gray"
+            icon="i-lucide:x"
+            class="absolute right-3 top-3"
+            @click="closeModal"
+          />
+        </template>
 
-      <!-- 二维码图片展示区 -->
-      <div class="flex flex-col justify-center items-center mx-auto size-80">
-        <UIcon v-if="loading" name="i-lucide:loader" :size="28" class="animate-spin text-slate-500" />
-        <p v-if="msg" class="text-rose-500">{{ msg }}</p>
-        <img v-if="qrcodeSrc" :src="qrcodeSrc" alt="" class="w-full rounded-md" />
-      </div>
-    </UCard>
+        <!-- 二维码图片展示区 -->
+        <div class="flex flex-col justify-center items-center mx-auto size-80">
+          <UIcon v-if="loading" name="i-lucide:loader" :size="28" class="animate-spin text-slate-500" />
+          <p v-if="msg" class="text-rose-500">{{ msg }}</p>
+          <img v-if="qrcodeSrc" :src="qrcodeSrc" alt="" class="w-full rounded-md" />
+        </div>
+      </UCard>
+    </template>
   </UModal>
 </template>

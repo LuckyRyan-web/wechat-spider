@@ -1,7 +1,9 @@
 <template>
   <div>
     <USlideover v-model:open="isOpen" :ui="{ content: 'max-w-[720px]' }">
-      <HtmlRenderer :html="articleHtml" v-model:show="isOpen" />
+      <template #content>
+        <HtmlRenderer :html="articleHtml" v-model:show="isOpen" />
+      </template>
     </USlideover>
   </div>
 </template>
