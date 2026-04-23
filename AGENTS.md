@@ -69,6 +69,7 @@ Nuxt UI v2 + TailwindCSS 提供组件和样式。数据表格统一使用 Nuxt U
 ## 环境变量
 
 复制 `.env.example` 为 `.env`，关键变量：
+
 - `NITRO_KV_DRIVER` — 存储驱动（本地/Docker 用 `fs`，Cloudflare 用 `cloudflare-kv-binding`）
 - `NITRO_KV_BASE` — KV 数据目录（默认：`.data/kv`）
 - `NUXT_DEBUG_MP_REQUEST` — 开启微信代理请求调试（仅开发环境）
@@ -112,3 +113,12 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 2. Use `detect_changes` for code review.
 3. Use `get_affected_flows` to understand impact.
 4. Use `query_graph` pattern="tests_for" to check coverage.
+
+## Nuxt UI Working Rules
+
+- Always use Nuxt UI MCP / Skills before making UI changes.
+- Prefer Nuxt UI components and patterns over custom UI.
+- Follow Nuxt UI Dashboard-style conventions: clean layout, restrained colors, consistent spacing, readable hierarchy.
+- Preserve existing business logic, APIs, and data flow.
+- Do not introduce another UI framework.
+- For UI refactors, first summarize the design rules and referenced Nuxt UI resources, then edit code.

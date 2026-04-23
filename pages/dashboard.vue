@@ -1,38 +1,61 @@
 <template>
-  <div class="dashboard-shell">
+  <UDashboardGroup storage="local" storage-key="wechat-article-dashboard" unit="rem" class="dashboard-workspace">
     <SideBar />
 
-    <div class="dashboard-main">
-      <div class="dashboard-main__glow dashboard-main__glow--primary"></div>
-      <div class="dashboard-main__glow dashboard-main__glow--secondary"></div>
+    <UDashboardPanel
+      id="workspace"
+      class="dashboard-workspace__panel"
+      :ui="{
+        root: 'overflow-hidden bg-default/95 backdrop-blur-xl lg:me-3 lg:my-3 lg:min-h-[calc(100svh-1.5rem)] lg:rounded-[28px] lg:border lg:border-default lg:shadow-2xl',
+        body: 'min-h-0 flex-1 overflow-hidden p-0 sm:p-0',
+      }"
+    >
+      <template #header>
+        <UDashboardNavbar
+          :ui="{
+            root: 'h-auto flex-wrap items-start gap-4 border-b border-default px-4 py-4 sm:px-6',
+            left: 'min-w-0 flex-1 items-start gap-3',
+            right: 'w-full justify-end gap-2 sm:w-auto sm:flex-nowrap',
+          }"
+        >
+          <template #left>
+            <div class="flex min-w-0 items-start gap-3">
+              <UDashboardSidebarCollapse color="neutral" variant="subtle" class="mt-1 hidden lg:inline-flex" />
 
-      <div class="dashboard-main__frame">
-        <header class="dashboard-main__topbar">
-          <div class="dashboard-title">
-            <p class="dashboard-title__eyebrow">{{ currentPageMeta.eyebrow }}</p>
-            <div id="title"></div>
-            <p class="dashboard-title__description">{{ currentPageMeta.description }}</p>
-          </div>
-          <GlobalActions />
-        </header>
+              <div class="dashboard-heading min-w-0">
+                <p class="dashboard-heading__eyebrow">{{ currentPageMeta.eyebrow }}</p>
+                <div id="title" class="dashboard-heading__title"></div>
+                <p class="dashboard-heading__description">{{ currentPageMeta.description }}</p>
+              </div>
+            </div>
+          </template>
 
-        <div class="dashboard-main__content">
-          <div class="dashboard-main__panel">
-            <NuxtPage />
-          </div>
+          <template #right>
+            <GlobalActions />
+          </template>
+        </UDashboardNavbar>
+      </template>
+
+      <template #body>
+        <div class="dashboard-workspace__content">
+          <NuxtPage />
         </div>
-      </div>
-    </div>
-  </div>
+      </template>
+    </UDashboardPanel>
+  </UDashboardGroup>
 </template>
 
 <script setup lang="ts">
-const route = useRoute();
-
 import GlobalActions from '~/components/dashboard/Actions.vue';
 import SideBar from '~/components/dashboard/SideBar.vue';
 
+const route = useRoute();
+
 const pageMetaMap: Record<string, { eyebrow: string; description: string }> = {
+  '/dashboard': {
+    eyebrow: 'Dashboard Workspace',
+    description: '在统一工作区内管理公众号采集、同步、导出与长期任务。',
+  },
   '/dashboard/account': {
     eyebrow: 'Account Workspace',
     description: '管理公众号来源、同步范围与批量同步动作。',
@@ -65,6 +88,14 @@ const pageMetaMap: Record<string, { eyebrow: string; description: string }> = {
     eyebrow: 'Workspace Settings',
     description: '维护导出、调试、AI 与同步相关配置。',
   },
+  '/dashboard/api': {
+    eyebrow: 'API Workspace',
+    description: '查看应用 API 能力与调试入口，保持代理链路可用。',
+  },
+  '/dashboard/proxy': {
+    eyebrow: 'Proxy Workspace',
+    description: '管理公共代理配置，保障资源下载与抓取请求稳定。',
+  },
 };
 
 const currentPageMeta = computed(
@@ -77,138 +108,84 @@ const currentPageMeta = computed(
 </script>
 
 <style scoped>
-.dashboard-shell {
-  display: flex;
-  height: 100vh;
-  overflow: hidden;
+.dashboard-workspace {
+  min-height: 100%;
   background:
-    radial-gradient(circle at top right, rgba(14, 165, 233, 0.16), transparent 24%),
-    radial-gradient(circle at bottom right, rgba(249, 115, 22, 0.1), transparent 18%),
-    linear-gradient(180deg, #edf4fb 0%, #e8eff7 100%);
+    radial-gradient(circle at top right, rgba(14, 165, 233, 0.16), transparent 22%),
+    radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.12), transparent 24%),
+    linear-gradient(180deg, #eef4fb 0%, #e7eef8 100%);
 }
 
-.dashboard-main {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  padding: 1rem 1rem 1rem 0;
-}
-
-.dashboard-main__glow {
-  position: absolute;
-  border-radius: 999px;
-  filter: blur(80px);
-  pointer-events: none;
-}
-
-.dashboard-main__glow--primary {
-  top: 2rem;
-  right: 3rem;
-  height: 14rem;
-  width: 14rem;
-  background: rgba(14, 165, 233, 0.16);
-}
-
-.dashboard-main__glow--secondary {
-  bottom: 2rem;
-  left: 10%;
-  height: 12rem;
-  width: 12rem;
-  background: rgba(15, 23, 42, 0.08);
-}
-
-.dashboard-main__frame {
-  position: relative;
-  z-index: 1;
-  display: flex;
+.dashboard-workspace__content {
   height: 100%;
   min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  border-radius: 2rem;
-  background: rgba(255, 255, 255, 0.58);
-  box-shadow: 0 24px 80px rgba(15, 23, 42, 0.1);
-  backdrop-filter: blur(20px);
+  background: rgba(248, 250, 252, 0.72);
 }
 
-.dashboard-main__topbar {
-  display: flex;
-  min-height: 96px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-  padding: 1.1rem 1.75rem 1rem;
-}
-
-.dashboard-title {
+.dashboard-heading {
   min-width: 0;
 }
 
-.dashboard-title__eyebrow {
+.dashboard-heading__eyebrow {
   margin: 0;
   font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.26em;
   text-transform: uppercase;
   color: #0284c7;
 }
 
-.dashboard-title :deep(h1) {
-  margin-top: 0.25rem;
-  font-size: clamp(1.8rem, 2.2vw, 2.25rem);
+.dashboard-heading__title {
+  min-width: 0;
+}
+
+.dashboard-heading :deep(h1) {
+  margin: 0.5rem 0 0;
+  font-size: clamp(1.7rem, 2vw, 2.15rem);
   line-height: 1.05;
   letter-spacing: -0.05em;
   color: #0f172a;
 }
 
-.dashboard-title__description {
-  margin: 0.45rem 0 0;
-  max-width: 38rem;
-  font-size: 0.92rem;
-  line-height: 1.5;
+.dashboard-heading__description {
+  margin: 0.55rem 0 0;
+  max-width: 44rem;
+  font-size: 0.94rem;
+  line-height: 1.6;
   color: #64748b;
 }
 
-.dashboard-main__content {
-  min-height: 0;
-  flex: 1;
-  padding: 0 1rem 1rem;
+:global(.dark) .dashboard-workspace {
+  background:
+    radial-gradient(circle at top right, rgba(14, 165, 233, 0.16), transparent 20%),
+    radial-gradient(circle at bottom left, rgba(59, 130, 246, 0.14), transparent 26%),
+    linear-gradient(180deg, #020617 0%, #0f172a 100%);
 }
 
-.dashboard-main__panel {
-  height: 100%;
-  overflow: hidden;
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  border-radius: 1.75rem;
-  background: rgba(248, 250, 252, 0.86);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+:global(.dark) .dashboard-workspace__content {
+  background: rgba(2, 6, 23, 0.28);
 }
 
-@media (max-width: 767px) {
-  .dashboard-main {
-    padding: 0;
-  }
+:global(.dark) .dashboard-heading__eyebrow {
+  color: #7dd3fc;
+}
 
-  .dashboard-main__frame,
-  .dashboard-main__panel {
-    border-radius: 0;
-  }
+:global(.dark) .dashboard-heading :deep(h1) {
+  color: #f8fafc;
+}
 
-  .dashboard-main__topbar {
-    align-items: flex-start;
-    padding: 1rem 1rem 0.9rem;
-  }
+:global(.dark) .dashboard-heading__description {
+  color: #94a3b8;
+}
 
-  .dashboard-main__content {
-    padding: 0;
-  }
-
-  .dashboard-title__description {
+@media (max-width: 639px) {
+  .dashboard-heading__description {
     max-width: none;
     font-size: 0.88rem;
+  }
+
+  .dashboard-heading :deep(h1) {
+    font-size: 1.5rem;
   }
 }
 </style>
