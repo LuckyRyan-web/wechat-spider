@@ -6,6 +6,7 @@ import { deleteServerArticlesByFakeid, fetchServerArticleAccounts, type ServerAr
 import GlobalSearchAccountDialog from '~/components/global/SearchAccountDialog.vue';
 import ConfirmModal from '~/components/modal/Confirm.vue';
 import LoginModal from '~/components/modal/Login.vue';
+import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
 import useLoginCheck from '~/composables/useLoginCheck';
 import { IMAGE_PROXY, websiteName } from '~/config';
@@ -489,74 +490,109 @@ const { getActualDateRange } = useSyncDeadline();
 </script>
 
 <template>
-  <div class="h-full p-3">
+  <div class="h-full bg-muted/30 p-4 dark:bg-default lg:p-6">
     <Teleport defer to="#title">
-      <h1 class="font-bold text-slate-950">公众号管理</h1>
+      <h1 class="!text-highlighted">公众号管理</h1>
     </Teleport>
 
     <div class="flex h-full flex-col gap-4">
-      <section
-        class="rounded-[28px] border border-slate-200/80 bg-white/85 p-4 shadow-[0_18px_45px_rgba(15,23,42,0.06)]">
+      <UCard variant="subtle" :ui="{ body: 'p-5 sm:p-5' }">
         <div class="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Account Workspace</p>
+            <h2 class="mt-2 text-2xl font-semibold tracking-[-0.04em] text-highlighted">公众号来源与同步操作</h2>
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
+              维护本地公众号目录，批量导入导出账号，并按同步范围抓取文章列表。
+            </p>
+          </div>
+
           <div class="flex flex-wrap gap-2 xl:justify-end">
-            <span
-              class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
-              批量导入 / 导出
-            </span>
-            <span
-              class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
-              多账号同步
-            </span>
-            <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700">
-              同步范围: {{ getActualDateRange() }}
-            </span>
+            <UBadge color="neutral" variant="subtle" size="lg">批量导入 / 导出</UBadge>
+            <UBadge color="neutral" variant="subtle" size="lg">多账号同步</UBadge>
+            <UBadge color="primary" variant="soft" size="lg">同步范围: {{ getActualDateRange() }}</UBadge>
           </div>
         </div>
 
         <header class="mt-6 flex flex-wrap items-stretch gap-3">
-          <UButton icon="i-lucide:user-plus" color="black" class="rounded-2xl px-5 shadow-sm"
-            :disabled="isDeleting || addBtnLoading" @click="addAccount">
+          <UButton
+            icon="i-lucide:user-plus"
+            color="primary"
+            class="rounded-2xl px-5 shadow-sm"
+            :disabled="isDeleting || addBtnLoading"
+            @click="addAccount"
+          >
             {{ addBtnLoading ? '添加中...' : '添加' }}
           </UButton>
-          <UButton icon="i-lucide:arrow-down-to-line" color="white"
-            class="rounded-2xl border border-slate-200 px-5 text-slate-700 shadow-sm" :loading="importBtnLoading"
-            @click="importAccount">
+          <UButton
+            icon="i-lucide:arrow-down-to-line"
+            color="neutral"
+            variant="outline"
+            class="rounded-2xl px-5 shadow-sm"
+            :loading="importBtnLoading"
+            @click="importAccount"
+          >
             批量导入
             <input ref="fileRef" type="file" accept=".json" class="hidden" @change="handleFileChange" />
           </UButton>
-          <UButton icon="i-lucide:arrow-up-from-line" color="white"
-            class="rounded-2xl border border-slate-200 px-5 text-slate-700 shadow-sm" :loading="exportBtnLoading"
-            :disabled="!hasSelectedRows" @click="exportAccount">
+          <UButton
+            icon="i-lucide:arrow-up-from-line"
+            color="neutral"
+            variant="outline"
+            class="rounded-2xl px-5 shadow-sm"
+            :loading="exportBtnLoading"
+            :disabled="!hasSelectedRows"
+            @click="exportAccount"
+          >
             批量导出
           </UButton>
-          <UButton color="rose" icon="i-lucide:user-minus" class="rounded-2xl disabled:opacity-35" :loading="isDeleting"
-            :disabled="!hasSelectedRows" @click="deleteSelectedAccounts">删除</UButton>
-          <UButton color="black" icon="i-heroicons:arrow-path-rounded-square-20-solid"
-            class="rounded-2xl disabled:opacity-35" :loading="isSyncing" :disabled="isDeleting || !hasSelectedRows"
-            @click="loadSelectedAccountArticle">同步</UButton>
+          <UButton
+            color="error"
+            icon="i-lucide:user-minus"
+            class="rounded-2xl disabled:opacity-35"
+            :loading="isDeleting"
+            :disabled="!hasSelectedRows"
+            @click="deleteSelectedAccounts"
+          >
+            删除
+          </UButton>
+          <UButton
+            color="primary"
+            icon="i-heroicons:arrow-path-rounded-square-20-solid"
+            class="rounded-2xl disabled:opacity-35"
+            :loading="isSyncing"
+            :disabled="isDeleting || !hasSelectedRows"
+            @click="loadSelectedAccountArticle"
+          >
+            同步
+          </UButton>
         </header>
-      </section>
+      </UCard>
 
-      <section
-        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-slate-200/80 bg-white/95 shadow-[0_18px_45px_rgba(15,23,42,0.05)]">
-        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 px-4 py-4">
+      <UCard
+        variant="outline"
+        class="flex min-h-0 flex-1 flex-col overflow-hidden"
+        :ui="{ body: 'min-h-0 flex-1 overflow-auto p-4 sm:p-4' }"
+      >
+        <template #header>
+          <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">Account Inventory</p>
-            <h3 class="mt-2 text-lg font-semibold text-slate-950">已接入账号与同步状态</h3>
+              <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Account Inventory</p>
+              <h3 class="mt-2 text-lg font-semibold text-highlighted">已接入账号与同步状态</h3>
           </div>
           <div
-            class="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600 xl:inline-flex">
-            <UIcon name="i-lucide:calendar-range" class="size-4 text-sky-600" />
+              class="hidden items-center gap-2 rounded-full border border-muted bg-elevated px-4 py-2 text-sm text-muted xl:inline-flex"
+            >
+              <UIcon name="i-lucide:calendar-range" class="size-4 text-primary" />
             <span>同步范围: {{ getActualDateRange() }}</span>
           </div>
         </div>
+        </template>
 
-        <div class="flex items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-3">
-          <p class="text-sm text-slate-500">已选 {{ selectedAccounts.length }} 个公众号</p>
+        <div class="mb-4 flex items-center justify-between gap-3">
+          <p class="text-sm text-muted">已选 {{ selectedAccounts.length }} 个公众号</p>
           <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
         </div>
 
-        <div class="min-h-0 flex-1 overflow-auto p-4">
           <UTable
             v-model="selectedAccounts"
             by="fakeid"
@@ -569,53 +605,53 @@ const { getActualDateRange } = useSyncDeadline();
                 <img
                   v-if="row.round_head_img"
                   :src="resolveAvatarSrc(row.round_head_img)"
-                  class="size-8 rounded-full border border-slate-200 object-cover"
+                  class="size-8 rounded-full border border-muted object-cover"
                   alt=""
                 />
-                <span v-else class="text-xs text-slate-400">-</span>
+                <span v-else class="text-xs text-muted">-</span>
               </div>
             </template>
 
             <template #nickname-data="{ row }">
               <div class="min-w-[180px]">
-                <p class="font-medium text-slate-900">{{ row.nickname || '-' }}</p>
-                <p class="mt-1 text-xs font-mono text-slate-400">{{ row.fakeid }}</p>
+                <p class="font-medium text-highlighted">{{ row.nickname || '-' }}</p>
+                <p class="mt-1 text-xs font-mono text-muted">{{ row.fakeid }}</p>
               </div>
             </template>
 
             <template #fakeid-data="{ row }">
-              <span class="font-mono text-xs text-slate-500">{{ row.fakeid }}</span>
+              <span class="font-mono text-xs text-muted">{{ row.fakeid }}</span>
             </template>
 
             <template #create_time-data="{ row }">
-              <span class="font-mono text-xs text-slate-500">{{ formatOptionalTime(row.create_time) }}</span>
+              <span class="font-mono text-xs text-muted">{{ formatOptionalTime(row.create_time) }}</span>
             </template>
 
             <template #update_time-data="{ row }">
-              <span class="font-mono text-xs text-slate-500">{{ formatOptionalTime(row.update_time) }}</span>
+              <span class="font-mono text-xs text-muted">{{ formatOptionalTime(row.update_time) }}</span>
             </template>
 
             <template #total_count-data="{ row }">
-              <span class="font-mono text-sm text-slate-700">{{ row.total_count }}</span>
+              <span class="font-mono text-sm text-toned">{{ row.total_count }}</span>
             </template>
 
             <template #count-data="{ row }">
-              <span class="font-mono text-sm text-slate-700">{{ row.count }}</span>
+              <span class="font-mono text-sm text-toned">{{ row.count }}</span>
             </template>
 
             <template #articles-data="{ row }">
-              <span class="font-mono text-sm text-slate-700">{{ row.articles }}</span>
+              <span class="font-mono text-sm text-toned">{{ row.articles }}</span>
             </template>
 
             <template #load_percent-data="{ row }">
               <div class="flex min-w-[220px] items-center gap-3">
-                <UProgress color="sky" :value="row.count" :max="syncProgressMax(row)" class="flex-1" />
-                <span class="text-xs font-medium text-slate-500">{{ syncProgressLabel(row) }}</span>
+                <UProgress color="primary" :value="row.count" :max="syncProgressMax(row)" class="flex-1" />
+                <span class="text-xs font-medium text-muted">{{ syncProgressLabel(row) }}</span>
               </div>
             </template>
 
             <template #completed-data="{ row }">
-              <UBadge :color="row.completed ? 'green' : 'gray'" variant="subtle">
+              <UBadge :color="row.completed ? 'success' : 'neutral'" variant="subtle">
                 {{ row.completed ? '已同步完成' : '未同步完成' }}
               </UBadge>
             </template>
@@ -624,7 +660,7 @@ const { getActualDateRange } = useSyncDeadline();
               <div class="flex items-center justify-center gap-3">
                 <UButton
                   v-if="isSyncing && row.fakeid === syncingRowId"
-                  color="green"
+                  color="success"
                   size="xs"
                   variant="soft"
                   class="rounded-full px-3"
@@ -636,18 +672,17 @@ const { getActualDateRange } = useSyncDeadline();
                 <UButton
                   v-else
                   icon="i-heroicons:arrow-path-rounded-square-20-solid"
-                  color="white"
+                  color="neutral"
                   size="xs"
                   variant="soft"
-                  class="rounded-full border border-slate-200 text-slate-700"
+                  class="rounded-full border border-muted"
                   :disabled="isDeleting || isSyncing"
                   @click="syncAccount(row)"
                 />
               </div>
             </template>
           </UTable>
-        </div>
-      </section>
+      </UCard>
     </div>
 
     <!-- 添加公众号弹框 -->

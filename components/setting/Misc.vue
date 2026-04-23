@@ -1,15 +1,15 @@
 <template>
-  <UCard class="mx-4 mt-10 flex-1">
+  <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'p-5' }">
     <template #header>
-      <h3 class="text-2xl font-semibold">其他</h3>
+      <h3 class="text-xl font-semibold text-highlighted">其他</h3>
     </template>
 
-    <div class="flex">
-      <div class="flex-1 flex flex-col space-y-3">
+    <div class="grid gap-6 2xl:grid-cols-2">
+      <div class="flex flex-col space-y-3">
         <div class="flex gap-1">
           <UCheckbox v-model="preferences.hideDeleted" name="hideDeleted" label="隐藏已删除文章" />
           <UTooltip :content="helpTooltipContent" :ui="helpTooltipUi">
-            <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-gray-500" />
+            <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-muted" />
             <template #content>
               <span>
                 是否在文章下载表格中显示已删除的文章。<br />
@@ -23,7 +23,7 @@
           <UCheckbox v-model="preferences.downloadConfig.forceDownloadContent" name="forceDownloadContent"
             label="强制下载文章内容" />
           <UTooltip :content="helpTooltipContent" :ui="helpTooltipUi">
-            <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-gray-500" />
+            <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-muted" />
             <template #content>
               <span>
                 在抓取文章内容时，若该文章内容已被下载，则会跳过抓取过程。<br />
@@ -37,7 +37,7 @@
           <UCheckbox v-model="preferences.downloadConfig.metadataOverrideContent" name="metadataOverrideContent"
             label="抓取阅读量时是否覆盖文章内容" />
           <UTooltip :content="helpTooltipContent" :ui="helpTooltipUi">
-            <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-gray-500" />
+            <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-muted" />
             <template #content>
               <span>
                 在抓取阅读量时，会同时下载文章内容。<br />
@@ -47,13 +47,13 @@
           </UTooltip>
         </div>
       </div>
-      <div class="flex-1">
+      <div>
         <div class="space-y-4">
           <div>
             <p class="flex">
-              <span class="text-sm">前台同步请求间隔：</span>
+              <span class="text-sm font-medium text-highlighted">前台同步请求间隔：</span>
               <UTooltip :content="helpTooltipContent" :ui="helpTooltipUi">
-                <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-gray-500" />
+                <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-muted" />
                 <template #content>
                   <span>
                     在公众号管理页同步文章列表时，每次请求前会等待该间隔。<br />
@@ -65,16 +65,16 @@
             <UInput type="number" v-model="preferences.accountSyncSeconds" placeholder="配置前台同步请求间隔"
               class="w-52 font-mono" min="1">
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">秒</span>
+                <span class="text-xs text-muted">秒</span>
               </template>
             </UInput>
           </div>
 
           <div>
             <p class="flex">
-              <span class="text-sm">后台文章目录同步间隔：</span>
+              <span class="text-sm font-medium text-highlighted">后台文章目录同步间隔：</span>
               <UTooltip :content="helpTooltipContent" :ui="helpTooltipUi">
-                <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-gray-500" />
+                <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-muted" />
                 <template #content>
                   <span>
                     后台监控/任务开始后，拉取公众号文章目录分页时会等待该间隔。<br />
@@ -86,7 +86,7 @@
             <UInput type="number" v-model="preferences.watchArticleListIntervalSeconds" placeholder="配置后台文章目录同步间隔"
               class="w-52 font-mono" min="1">
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">
+                <span class="text-xs text-muted">
                   {{ serverSettingsSaving ? '保存中' : '秒' }}
                 </span>
               </template>
@@ -95,9 +95,9 @@
 
           <div>
             <p class="flex">
-              <span class="text-sm">后台 HTML 正文抓取间隔：</span>
+              <span class="text-sm font-medium text-highlighted">后台 HTML 正文抓取间隔：</span>
               <UTooltip :content="helpTooltipContent" :ui="helpTooltipUi">
-                <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-gray-500" />
+                <UIcon name="i-heroicons:question-mark-circle-16-solid" class="size-5 text-muted" />
                 <template #content>
                   <span>
                     后台监控/任务发现文章缺少 HTML 正文时，逐篇抓取正文会等待该间隔。<br />
@@ -109,7 +109,7 @@
             <UInput type="number" v-model="preferences.watchHtmlFetchIntervalSeconds" placeholder="配置后台 HTML 正文抓取间隔"
               class="w-52 font-mono" min="1">
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">
+                <span class="text-xs text-muted">
                   {{ serverSettingsSaving ? '保存中' : '秒' }}
                 </span>
               </template>
@@ -118,13 +118,13 @@
         </div>
       </div>
     </div>
-    <div class="border border-slate-200 p-3 rounded-md mt-5">
+    <div class="mt-5 rounded-2xl border border-muted bg-elevated/40 p-4">
       <p class="flex justify-between items-center mb-3">
-        <span class="text-xl font-medium">
+        <span class="text-lg font-medium text-highlighted">
           同步时间范围:
-          <span class="text-xs text-slate-500">(说明: 只能从当前时间开始往前同步)</span>
+          <span class="text-xs text-muted">(说明: 只能从当前时间开始往前同步)</span>
         </span>
-        <span class="text-sm text-blue-500 font-medium">实际同步范围: {{ getActualDateRange() }}</span>
+        <span class="text-sm font-medium text-primary">实际同步范围: {{ getActualDateRange() }}</span>
       </p>
 
       <div class="flex gap-3">
@@ -137,7 +137,7 @@
           :search-input="false"
         />
         <UPopover v-if="preferences.syncDateRange === 'point'" :content="{ side: 'bottom', align: 'start' }">
-          <UButton color="gray" icon="i-heroicons-calendar-days-20-solid" :label="formatDate()" />
+          <UButton color="neutral" variant="soft" icon="i-heroicons-calendar-days-20-solid" :label="formatDate()" />
 
           <template #content="{ close }">
             <BaseDatePicker v-model="preferences.syncDatePoint" is-required @close="close" />
@@ -169,7 +169,7 @@ const helpTooltipContent = { side: 'top' as const };
 const helpTooltipUi = {
   width: 'w-max max-w-[320px]',
   base: 'h-auto px-3 py-2 text-sm font-normal leading-6 whitespace-normal text-left',
-  color: 'text-gray-500 dark:text-gray-400',
+  color: 'text-muted',
 };
 
 function formatDate() {

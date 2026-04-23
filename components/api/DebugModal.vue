@@ -91,7 +91,7 @@ function submit() {
 <template>
   <div>
     <UTooltip text="在线调试" :content="{ side: 'top' }">
-      <UButton color="blue" variant="ghost" square @click="onOpen" icon="i-lucide:bug-play"></UButton>
+      <UButton color="primary" variant="ghost" square icon="i-lucide:bug-play" @click="onOpen"></UButton>
     </UTooltip>
 
     <USlideover v-model:open="isOpen" :ui="{ content: 'max-w-[800px]' }">
@@ -99,18 +99,17 @@ function submit() {
         <UCard
           class="flex flex-col flex-1"
           :ui="{
-            body: { base: 'overflow-y-scroll h-[calc(100vh-72px)]' },
-            ring: '',
-            divide: 'divide-y divide-gray-100 dark:divide-gray-800',
+            root: 'h-full rounded-none',
+            body: 'h-[calc(100vh-72px)] overflow-y-auto',
           }"
         >
           <template #header>
-            <h1 class="font-semibold text-2xl">在线接口调试工具</h1>
+            <h1 class="text-2xl font-semibold text-highlighted">在线接口调试工具</h1>
           </template>
 
         <div class="space-y-5">
           <div class="flex items-center gap-3">
-            <span>选择接口: </span>
+            <span class="text-sm font-medium text-highlighted">选择接口: </span>
             <USelectMenu
               class="flex-1"
               v-model="selectedApi"
@@ -122,7 +121,7 @@ function submit() {
               <template #default>
                 <span
                   :class="[
-                    selectedApi.method === 'GET' ? 'bg-green-400' : 'bg-fuchsia-400',
+                    selectedApi.method === 'GET' ? 'bg-success' : 'bg-secondary',
                     'inline-block size-2 flex-shrink-0 rounded-full',
                   ]"
                   aria-hidden="true"
@@ -134,14 +133,14 @@ function submit() {
                   <p class="font-medium">
                     <span
                       :class="[
-                        api.method === 'GET' ? 'bg-green-400' : 'bg-fuchsia-400',
+                        api.method === 'GET' ? 'bg-success' : 'bg-secondary',
                         'inline-block size-2 mr-2 flex-shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
                     <span>{{ api.name }}</span>
                   </p>
-                  <p class="text-gray-400 font-mono">{{ api.description }}</p>
+                  <p class="font-mono text-muted">{{ api.description }}</p>
                 </div>
               </template>
             </USelectMenu>
@@ -149,18 +148,18 @@ function submit() {
 
           <div class="space-y-5">
             <div>
-              <p class="font-semibold mb-2">请求URL:</p>
-              <p class="font-mono border p-2 rounded-md">
-                <span class="text-gray-400">{{ host }}</span>
+              <p class="mb-2 font-semibold text-highlighted">请求 URL:</p>
+              <p class="rounded-xl border border-muted bg-elevated p-3 font-mono text-sm">
+                <span class="text-muted">{{ host }}</span>
                 <span class="font-semibold">{{ selectedApi.url }}</span>
               </p>
             </div>
             <div>
-              <p class="font-semibold mb-2">请求方式:</p>
-              <p class="font-mono border p-2 rounded-md">{{ selectedApi.method }}</p>
+              <p class="mb-2 font-semibold text-highlighted">请求方式:</p>
+              <p class="w-fit rounded-xl border border-muted bg-elevated p-3 font-mono text-sm">{{ selectedApi.method }}</p>
             </div>
             <div>
-              <p class="font-semibold mb-2">参数:</p>
+              <p class="mb-2 font-semibold text-highlighted">参数:</p>
               <UForm :state="payload" :validate="validate" @submit="submit" class="space-y-3">
                 <UFormGroup
                   v-for="p in selectedApi.params"
@@ -175,12 +174,12 @@ function submit() {
                     :placeholder="p.label + (p.remark ? '，' + p.remark : '')"
                   />
                 </UFormGroup>
-                <UButton type="submit" color="black" class="px-5" :loading="btnLoading">提交</UButton>
+                <UButton type="submit" color="primary" class="px-5" :loading="btnLoading">提交</UButton>
               </UForm>
             </div>
           </div>
           <div v-if="hasResponse">
-            <h3 class="font-bold text-2xl">响应</h3>
+            <h3 class="text-2xl font-bold text-highlighted">响应</h3>
             <CodeSegment :code="resp!" :lang="typeof resp === 'object' ? 'json' : 'xml'" />
           </div>
         </div>

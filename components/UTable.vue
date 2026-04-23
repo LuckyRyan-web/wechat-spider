@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, h, ref, useSlots, watch } from 'vue';
 import { defu } from 'defu';
+import { computed, h, ref, useSlots, watch } from 'vue';
+import { dashboardTableUi } from '~/utils/dashboard-ui';
 import NuxtUiCheckbox from '../node_modules/@nuxt/ui/dist/runtime/components/Checkbox.vue';
 import NuxtUiIcon from '../node_modules/@nuxt/ui/dist/runtime/components/Icon.vue';
 import NuxtUiTable from '../node_modules/@nuxt/ui/dist/runtime/components/Table.vue';
-import { dashboardTableUi } from '~/utils/dashboard-ui';
 
 defineOptions({
   inheritAttrs: false,
@@ -136,13 +136,17 @@ function createSelectColumn(column: LegacyColumn) {
   return {
     id: column.id ?? column.key ?? 'select',
     header: () =>
-      h('span', { class: 'inline-flex items-center text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400' }, column.label || '选择'),
+      h(
+        'span',
+        { class: 'inline-flex items-center text-[11px] font-semibold uppercase tracking-[0.22em] text-muted' },
+        column.label || '选择'
+      ),
     cell: ({ row }: { row: any }) =>
       h(NuxtUiCheckbox, {
         modelValue: row.getIsSelected(),
         ui: {
           root: 'inline-flex',
-          base: 'rounded-md border-slate-300/90 bg-white shadow-none',
+          base: 'rounded-md border-muted bg-default shadow-none',
         },
         'onUpdate:modelValue': (value: unknown) => {
           row.toggleSelected(Boolean(value));
@@ -227,7 +231,7 @@ const emptyLabel = computed(() => props.emptyState?.label || props.empty || '暂
 
     <template v-else #empty>
       <div class="flex flex-col items-center gap-2 py-5 text-center">
-        <NuxtUiIcon v-if="emptyState?.icon" :name="emptyState.icon" class="size-5 text-slate-300" />
+        <NuxtUiIcon v-if="emptyState?.icon" :name="emptyState.icon" class="size-5 text-muted" />
         <span>{{ emptyLabel }}</span>
       </div>
     </template>

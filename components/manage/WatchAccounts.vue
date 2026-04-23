@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { getAddableWatchAccountCandidates } from '#shared/utils/watch-accounts';
 import { fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
+import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
 import {
   type ColumnVisibilityState,
@@ -231,40 +232,40 @@ onMounted(() => loadAccounts());
 
 <template>
   <div>
-    <section class="rounded-[28px] border border-slate-200/80 bg-white/95 shadow-[0_18px_45px_rgba(15,23,42,0.05)]">
-      <div class="border-b border-slate-200/80 px-5 py-4">
+    <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'p-0' }">
+      <template #header>
         <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">Watch Accounts</p>
-            <h3 class="mt-2 text-lg font-semibold text-slate-950">监控公众号与定时策略</h3>
-            <p class="mt-2 text-sm text-slate-500">维护自动爬取与自动分析的 cron 配置，快速查看启停状态。</p>
+            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Watch Accounts</p>
+            <h3 class="mt-2 text-lg font-semibold text-highlighted">监控公众号与定时策略</h3>
+            <p class="mt-2 text-sm text-muted">维护自动爬取与自动分析的 cron 配置，快速查看启停状态。</p>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-3">
-            <div class="rounded-2xl border border-slate-200 bg-slate-50/90 px-4 py-3">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">Accounts</p>
-              <p class="mt-2 text-2xl font-semibold tracking-[-0.04em] text-slate-950">{{ accounts.length }}</p>
+            <div class="rounded-2xl border border-muted bg-elevated/50 px-4 py-3">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Accounts</p>
+              <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ accounts.length }}</p>
             </div>
-            <div class="rounded-2xl border border-slate-200 bg-slate-50/90 px-4 py-3">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">Enabled</p>
-              <p class="mt-2 text-2xl font-semibold tracking-[-0.04em] text-slate-950">{{ enabledCount }}</p>
+            <div class="rounded-2xl border border-muted bg-elevated/50 px-4 py-3">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Enabled</p>
+              <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ enabledCount }}</p>
             </div>
-            <div class="rounded-2xl border border-slate-200 bg-slate-50/90 px-4 py-3">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">Disabled</p>
-              <p class="mt-2 text-2xl font-semibold tracking-[-0.04em] text-slate-950">{{ disabledCount }}</p>
+            <div class="rounded-2xl border border-muted bg-elevated/50 px-4 py-3">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Disabled</p>
+              <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">{{ disabledCount }}</p>
             </div>
           </div>
         </div>
-      </div>
+      </template>
 
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 px-5 py-4">
-        <p class="text-sm text-slate-500">共 {{ accounts.length }} 个监控公众号</p>
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-muted px-5 py-4">
+        <p class="text-sm text-muted">共 {{ accounts.length }} 个监控公众号</p>
         <div class="flex items-center gap-2">
           <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
-          <UButton icon="i-lucide:plus" size="xs" color="blue" :loading="candidateLoading" @click="openAddModal">
+          <UButton icon="i-lucide:plus" size="xs" color="primary" :loading="candidateLoading" @click="openAddModal">
             添加监控公众号
           </UButton>
-          <UButton icon="i-lucide:refresh-cw" size="xs" variant="ghost" :loading="loading" @click="loadAccounts">
+          <UButton icon="i-lucide:refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" @click="loadAccounts">
             刷新
           </UButton>
         </div>
@@ -282,19 +283,19 @@ onMounted(() => loadAccounts());
               <img
                 v-if="row.round_head_img"
                 :src="row.round_head_img"
-                class="h-6 w-6 rounded-full border border-gray-200"
+                class="h-6 w-6 rounded-full border border-muted"
                 alt=""
               />
-              <span class="font-medium">{{ row.nickname }}</span>
+              <span class="font-medium text-highlighted">{{ row.nickname }}</span>
             </div>
           </template>
 
           <template #crawl_cron-data="{ row }">
-            <code class="rounded bg-gray-100 px-1.5 py-0.5 text-xs dark:bg-gray-800">{{ row.crawl_cron }}</code>
+            <code class="rounded-md bg-elevated px-1.5 py-0.5 text-xs text-toned">{{ row.crawl_cron }}</code>
           </template>
 
           <template #analyze_cron-data="{ row }">
-            <code class="rounded bg-gray-100 px-1.5 py-0.5 text-xs dark:bg-gray-800">{{ row.analyze_cron }}</code>
+            <code class="rounded-md bg-elevated px-1.5 py-0.5 text-xs text-toned">{{ row.analyze_cron }}</code>
           </template>
 
           <template #enabled-data="{ row }">
@@ -305,7 +306,7 @@ onMounted(() => loadAccounts());
                 :loading="toggleLoading === row.fakeid"
                 @update:model-value="value => updateEnabled(row, value === true)"
               />
-              <UBadge :color="row.enabled ? 'green' : 'gray'" variant="subtle">
+              <UBadge :color="row.enabled ? 'success' : 'neutral'" variant="subtle">
                 {{ row.enabled ? '启用' : '停用' }}
               </UBadge>
             </div>
@@ -316,6 +317,7 @@ onMounted(() => loadAccounts());
               <UButton
                 size="xs"
                 variant="ghost"
+                color="neutral"
                 icon="i-lucide:pencil"
                 @click="openEditModal(row)"
               >
@@ -324,6 +326,7 @@ onMounted(() => loadAccounts());
               <UButton
                 size="xs"
                 variant="ghost"
+                color="primary"
                 icon="i-lucide:play"
                 :loading="triggerLoading === row.fakeid"
                 @click="triggerCrawl(row.fakeid)"
@@ -333,7 +336,7 @@ onMounted(() => loadAccounts());
               <UButton
                 size="xs"
                 variant="ghost"
-                color="red"
+                color="error"
                 icon="i-lucide:trash-2"
                 @click="removeAccount(row.fakeid)"
               >
@@ -343,22 +346,22 @@ onMounted(() => loadAccounts());
           </template>
         </UTable>
       </div>
-    </section>
+    </UCard>
 
     <UModal v-model:open="addOpen">
       <template #content>
-        <UCard>
+        <UCard variant="outline" :ui="{ root: 'rounded-2xl' }">
           <template #header>
             <div>
-              <h3 class="text-base font-semibold">添加监控公众号</h3>
-              <p class="text-xs text-gray-500">从已同步文章目录的公众号中选择一个加入定时监控</p>
+              <h3 class="text-base font-semibold text-highlighted">添加监控公众号</h3>
+              <p class="text-xs text-muted">从已同步文章目录的公众号中选择一个加入定时监控</p>
             </div>
           </template>
 
           <div class="space-y-4">
             <UAlert
               v-if="!candidateLoading && addableCandidates.length === 0"
-              color="orange"
+              color="warning"
               variant="soft"
               icon="i-lucide:info"
               title="暂无可添加公众号"
@@ -397,9 +400,9 @@ onMounted(() => loadAccounts());
 
           <template #footer>
             <div class="flex justify-end gap-3">
-              <UButton color="white" @click="addOpen = false">取消</UButton>
+              <UButton color="neutral" variant="soft" @click="addOpen = false">取消</UButton>
               <UButton
-                color="blue"
+                color="primary"
                 :loading="addLoading"
                 :disabled="!selectedAddAccount || candidateLoading"
                 @click="addAccount"
@@ -414,14 +417,14 @@ onMounted(() => loadAccounts());
 
     <UModal v-model:open="editOpen">
       <template #content>
-        <UCard>
+        <UCard variant="outline" :ui="{ root: 'rounded-2xl' }">
           <template #header>
             <div class="flex items-center justify-between gap-3">
               <div>
-                <h3 class="text-base font-semibold">编辑监控配置</h3>
-                <p class="text-xs text-gray-500">{{ editForm.nickname }}</p>
+                <h3 class="text-base font-semibold text-highlighted">编辑监控配置</h3>
+                <p class="text-xs text-muted">{{ editForm.nickname }}</p>
               </div>
-              <code class="text-xs bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">{{ editForm.fakeid }}</code>
+              <code class="rounded bg-elevated px-2 py-1 text-xs text-toned">{{ editForm.fakeid }}</code>
             </div>
           </template>
 
@@ -436,8 +439,8 @@ onMounted(() => loadAccounts());
 
           <template #footer>
             <div class="flex justify-end gap-3">
-              <UButton color="white" @click="editOpen = false">取消</UButton>
-              <UButton color="black" :loading="saveLoading" @click="saveAccount">保存</UButton>
+              <UButton color="neutral" variant="soft" @click="editOpen = false">取消</UButton>
+              <UButton color="primary" :loading="saveLoading" @click="saveAccount">保存</UButton>
             </div>
           </template>
         </UCard>

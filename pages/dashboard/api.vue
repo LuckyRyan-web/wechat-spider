@@ -1,9 +1,9 @@
 <template>
-  <div class="flex flex-col h-full">
+  <div class="flex h-full flex-col bg-muted/30 dark:bg-default">
     <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">API</h1>
+      <h1 class="text-2xl font-semibold tracking-tight !text-highlighted">API</h1>
     </Teleport>
-    <div class="flex-1 p-6 overflow-scroll space-y-20">
+    <div class="flex-1 space-y-5 overflow-auto p-4 lg:p-6">
       <ApiSummary />
       <ApiDocument v-for="(api, idx) in apis" :key="idx" v-bind="api" :index="idx + 1" />
     </div>

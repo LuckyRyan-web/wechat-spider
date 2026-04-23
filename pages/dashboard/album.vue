@@ -1,58 +1,77 @@
 <template>
-  <div class="h-full">
+  <div class="h-full bg-muted/30 dark:bg-default">
     <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">合集下载</h1>
+      <h1 class="text-2xl font-semibold tracking-tight !text-highlighted">合集下载</h1>
     </Teleport>
 
-    <div class="flex flex-col h-full divide-y divide-gray-200">
-      <!-- 顶部筛选与操作区 -->
-      <header class="flex flex-col items-start xl:flex-row xl:items-center gap-2 xl:justify-between px-3 py-2">
-        <div class="flex gap-2">
-          <div class="flex items-center space-x-3">
-            <AccountSelectorForAlbum v-model="selectedAccount" class="w-80" />
+    <div class="flex h-full flex-col gap-4 overflow-auto p-4 lg:p-6">
+      <UCard variant="subtle" :ui="{ root: 'rounded-3xl', body: 'p-5 lg:p-6' }">
+        <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Album Workspace</p>
+            <h2 class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">合集文章抓取与批量下载</h2>
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
+              选择已同步公众号和合集，抓取合集内的文章链接后按当前下载配置进行批量下载。
+            </p>
+          </div>
+
+          <div class="flex flex-wrap gap-2 xl:justify-end">
+            <UBadge color="neutral" variant="soft" size="lg">
+              {{ selectedAccount?.nickname || '未选择公众号' }}
+            </UBadge>
+            <UBadge color="primary" variant="subtle" size="lg">已加载: {{ albumArticles.length }} 篇</UBadge>
+          </div>
+        </div>
+
+        <div class="mt-5 flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
+          <div class="flex flex-wrap items-center gap-3">
+            <AccountSelectorForAlbum v-model="selectedAccount" class="w-full sm:w-80" />
             <USelectMenu
-              class="w-60"
-              color="gray"
               v-model="selectedAlbum"
               :items="selectedAccount?.albums || []"
               label-key="title"
               :search-input="false"
               size="md"
               placeholder="选择合集"
+              class="w-full sm:w-60"
             />
-            <div>
-              <Loader v-if="switchSortLoading" :size="24" class="animate-spin text-slate-500" />
-              <div v-else class="flex space-x-2 w-fit" @click="toggleReverse">
-                <ArrowUpNarrowWide v-if="isReverse" />
-                <ArrowDownNarrowWide v-else />
-                <span>{{ isReverse ? '正序' : '倒序' }}</span>
-              </div>
-            </div>
             <UButton
-              color="black"
+              color="neutral"
+              variant="soft"
+              :disabled="!selectedAccount || !selectedAlbum"
+              @click="toggleReverse"
+            >
+              <Loader v-if="switchSortLoading" :size="18" class="animate-spin" />
+              <template v-else>
+                <ArrowUpNarrowWide v-if="isReverse" class="size-4" />
+                <ArrowDownNarrowWide v-else class="size-4" />
+                <span>{{ isReverse ? '正序' : '倒序' }}</span>
+              </template>
+            </UButton>
+            <UButton
+              color="primary"
               variant="solid"
-              class="disabled:bg-slate-4 disabled:text-slate-12"
               :loading="fetchAllArticlesBtnLoading"
               :disabled="!selectedAccount || !selectedAlbum || albumArticles.length === 0 || noMoreData"
               @click="fetchAllArticles"
-              >抓取全部文章链接</UButton
             >
+              抓取全部文章链接
+            </UButton>
           </div>
-        </div>
-        <div class="flex items-center space-x-2">
+          <div class="flex flex-wrap items-center gap-2">
           <UButton
-            color="blue"
+            color="neutral"
             variant="link"
             size="md"
             :disabled="!selectedAccount || !selectedAlbum"
             @click="gotoLink(originalAlbumURL)"
-            >跳转到原始链接</UButton
           >
+            跳转到原始链接
+          </UButton>
           <UButton
-            color="black"
+            color="primary"
             variant="solid"
             size="md"
-            class="disabled:bg-slate-4 disabled:text-slate-12"
             :disabled="!selectedAccount || !selectedAlbum || albumArticles.length === 0 || batchDownloadLoading"
             @click="doBatchDownload"
           >
@@ -66,57 +85,64 @@
             </span>
             <span v-else>批量下载</span>
           </UButton>
-        </div>
-      </header>
-
-      <!-- 合集文章列表 -->
-      <main class="flex-1 overflow-y-scroll bg-[#ededed]" v-if="selectedAccount && selectedAlbum">
-        <div v-if="albumLoading" class="flex justify-center items-center mt-5">
-          <Loader :size="28" class="animate-spin text-slate-500" />
-        </div>
-        <div v-else-if="albumBaseInfo" class="relative max-w-2xl mx-auto bg-white">
-          <!-- banner -->
-          <div class="px-5 py-7 banner">
-            <h2 class="text-2xl text-white font-bold"># {{ albumBaseInfo.title }}</h2>
           </div>
-          <div class="sticky top-0 px-5 py-3 bg-white border-b">
-            <p class="flex items-center space-x-2 mb-2">
-              <img class="size-5" :src="albumBaseInfo.brand_icon" alt="" />
-              <span>{{ albumBaseInfo.nickname }}</span>
+        </div>
+      </UCard>
+
+      <UCard
+        v-if="selectedAccount && selectedAlbum"
+        variant="outline"
+        :ui="{ root: 'min-h-0 flex-1 overflow-hidden rounded-3xl', body: 'min-h-0 h-full overflow-auto bg-elevated/40 p-4 lg:p-6' }"
+      >
+        <div v-if="albumLoading" class="flex justify-center items-center py-10">
+          <Loader :size="28" class="animate-spin text-muted" />
+        </div>
+        <div v-else-if="albumBaseInfo" class="relative mx-auto max-w-2xl overflow-hidden rounded-3xl bg-default shadow-sm ring-1 ring-muted">
+          <div class="banner px-6 py-8">
+            <h2 class="text-2xl font-bold text-white"># {{ albumBaseInfo.title }}</h2>
+          </div>
+          <div class="sticky top-0 z-10 border-b border-muted bg-default/95 px-5 py-3 backdrop-blur">
+            <p class="mb-2 flex items-center gap-2">
+              <img class="size-5 rounded-full" :src="albumBaseInfo.brand_icon" alt="" />
+              <span class="font-medium text-highlighted">{{ albumBaseInfo.nickname }}</span>
             </p>
-            <p class="text-sm text-slate-10">
+            <p class="text-sm text-muted">
               <span>{{ albumBaseInfo.article_count }}篇内容</span>
               <span v-if="albumBaseInfo.description"> · {{ albumBaseInfo.description }}</span>
             </p>
           </div>
-          <div class="bg-white px-4 pb-6">
-            <!-- 文章列表 -->
-            <ul class="divide-y">
+          <div class="bg-default px-4 pb-6">
+            <ul class="divide-y divide-muted">
               <li
-                class="flex justify-between items-center py-5 px-1"
                 v-for="article in albumArticles"
                 :key="article.key"
+                class="flex items-center justify-between gap-4 px-1 py-5"
               >
                 <div class="flex-1">
-                  <h3 class="text-lg mb-2">
+                  <h3 class="mb-2 text-lg font-medium text-highlighted">
                     <span v-if="article.pos_num">{{ article.pos_num }}. </span>
                     <span>{{ article.title }}</span>
                   </h3>
-                  <time class="text-sm text-slate-10">{{ formatAlbumTime(+article.create_time) }}</time>
+                  <time class="text-sm text-muted">{{ formatAlbumTime(+article.create_time) }}</time>
                 </div>
-                <img class="size-16 ml-4 flex-shrink-0" :src="article.cover_img_1_1" alt="" />
+                <img class="size-16 flex-shrink-0 rounded-xl object-cover ring-1 ring-muted" :src="article.cover_img_1_1" alt="" />
               </li>
             </ul>
 
-            <!-- 底部加载条 -->
             <div v-element-visibility="onElementVisibility"></div>
-            <p v-if="articleLoading" class="flex justify-center items-center mt-2 py-2">
-              <Loader :size="28" class="animate-spin text-slate-500" />
+            <p v-if="articleLoading" class="mt-2 flex items-center justify-center py-2">
+              <Loader :size="28" class="animate-spin text-muted" />
             </p>
-            <p v-else-if="noMoreData" class="text-center mt-2 py-2 text-slate-400">已全部加载完毕</p>
+            <p v-else-if="noMoreData" class="mt-2 py-2 text-center text-sm text-muted">已全部加载完毕</p>
           </div>
         </div>
-      </main>
+      </UCard>
+
+      <UCard v-else variant="outline" :ui="{ root: 'rounded-3xl', body: 'py-16 text-center' }">
+        <UIcon name="i-lucide:book-open" class="mx-auto size-10 text-muted" />
+        <p class="mt-3 text-sm font-medium text-highlighted">请选择公众号和合集</p>
+        <p class="mt-1 text-sm text-muted">选择后会在这里展示合集文章列表和批量下载状态。</p>
+      </UCard>
     </div>
   </div>
 </template>
@@ -319,6 +345,8 @@ async function fetchAllArticles() {
 
 <style scoped>
 .banner {
-  background: linear-gradient(rgb(9, 9, 9), rgb(35, 35, 35));
+  background:
+    radial-gradient(circle at 20% 0%, rgba(34, 197, 94, 0.35), transparent 36%),
+    linear-gradient(135deg, rgb(15, 23, 42), rgb(2, 6, 23));
 }
 </style>

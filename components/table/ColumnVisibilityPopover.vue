@@ -24,24 +24,24 @@ function updateColumnVisibility(key: string, value: boolean) {
 
 <template>
   <UPopover :content="{ side: 'bottom', align: 'end' }">
-    <UButton color="white" icon="i-lucide:columns-3" label="显示字段" />
+    <UButton color="neutral" variant="soft" icon="i-lucide:columns-3" label="显示字段" />
 
     <template #content>
       <div class="w-64 space-y-3 p-4">
         <div>
-          <p class="text-sm font-semibold text-slate-900">显示字段</p>
-          <p class="mt-1 text-xs text-slate-500">勾选后会在表格中显示，对必选字段不允许隐藏。</p>
+          <p class="text-sm font-semibold text-highlighted">显示字段</p>
+          <p class="mt-1 text-xs text-muted">勾选后会在表格中显示，对必选字段不允许隐藏。</p>
         </div>
 
         <div class="space-y-2">
           <div
             v-for="column in columns"
             :key="column.key"
-            class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2"
+            class="flex items-center justify-between gap-3 rounded-xl border border-muted bg-default px-3 py-2"
           >
             <div class="min-w-0">
-              <p class="truncate text-sm font-medium text-slate-700">{{ column.label }}</p>
-              <p v-if="column.required" class="text-[11px] text-slate-400">必选字段</p>
+              <p class="truncate text-sm font-medium text-toned">{{ column.label }}</p>
+              <p v-if="column.required" class="text-[11px] text-muted">必选字段</p>
             </div>
 
             <UCheckbox

@@ -16,6 +16,7 @@ import {
   triggerAiAnalysis,
 } from '~/apis/server';
 import HtmlRenderer from '~/components/preview/HtmlRenderer.vue';
+import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
 import { CrawledHtmlDownloader } from '~/utils/download/CrawledHtmlDownloader';
 import { CrawledHtmlExporter } from '~/utils/download/CrawledHtmlExporter';
@@ -563,59 +564,49 @@ onMounted(() => {
 <template>
   <div>
     <div class="flex flex-col gap-4">
-      <section
-        class="rounded-[28px] border border-slate-200/80 bg-white/90 p-5 shadow-[0_18px_45px_rgba(15,23,42,0.05)]"
-      >
+      <UCard variant="subtle" :ui="{ root: 'rounded-3xl', body: 'p-5 lg:p-6' }">
         <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-sky-700">Synced Library</p>
-            <h2 class="mt-2 text-2xl font-semibold tracking-[-0.04em] text-slate-950">已同步文章目录与缓存状态</h2>
-            <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Synced Library</p>
+            <h2 class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">已同步文章目录与缓存状态</h2>
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
               从本地 SQLite 目录筛选文章，批量补齐正文 HTML、导出 Markdown / HTML / PDF，并查看 AI 分析结果。
             </p>
           </div>
 
           <div class="flex flex-wrap gap-2 xl:justify-end">
-            <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
-              公众号: {{ selectedAccountLabel }}
-            </span>
-            <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
-              已选: {{ selectedArticles.length }} 篇
-            </span>
-            <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700">
-              当前结果: {{ total }} 篇
-            </span>
+            <UBadge color="neutral" variant="soft" size="lg">公众号: {{ selectedAccountLabel }}</UBadge>
+            <UBadge color="neutral" variant="soft" size="lg">已选: {{ selectedArticles.length }} 篇</UBadge>
+            <UBadge color="primary" variant="subtle" size="lg">当前结果: {{ total }} 篇</UBadge>
           </div>
         </div>
 
         <div class="mt-5 grid gap-3 md:grid-cols-3">
-          <div class="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">Cached HTML</p>
-            <p class="mt-3 text-3xl font-semibold tracking-[-0.05em] text-slate-950">{{ currentPageCachedCount }}</p>
-            <p class="mt-2 text-sm text-slate-500">当前页已缓存正文 HTML 的文章数量</p>
+          <div class="rounded-2xl border border-muted bg-default/70 p-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Cached HTML</p>
+            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ currentPageCachedCount }}</p>
+            <p class="mt-2 text-sm text-muted">当前页已缓存正文 HTML 的文章数量</p>
           </div>
-          <div class="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">Analyzed</p>
-            <p class="mt-3 text-3xl font-semibold tracking-[-0.05em] text-slate-950">{{ currentPageAnalyzedCount }}</p>
-            <p class="mt-2 text-sm text-slate-500">当前页已有 AI 分析结果的文章数量</p>
+          <div class="rounded-2xl border border-muted bg-default/70 p-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Analyzed</p>
+            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ currentPageAnalyzedCount }}</p>
+            <p class="mt-2 text-sm text-muted">当前页已有 AI 分析结果的文章数量</p>
           </div>
-          <div class="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">Missing HTML</p>
-            <p class="mt-3 text-3xl font-semibold tracking-[-0.05em] text-slate-950">{{ selectedContentNotDownloadedCount }}</p>
-            <p class="mt-2 text-sm text-slate-500">当前选中但尚未缓存正文 HTML 的文章数量</p>
+          <div class="rounded-2xl border border-muted bg-default/70 p-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Missing HTML</p>
+            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ selectedContentNotDownloadedCount }}</p>
+            <p class="mt-2 text-sm text-muted">当前选中但尚未缓存正文 HTML 的文章数量</p>
           </div>
         </div>
-      </section>
+      </UCard>
 
-      <section
-        class="rounded-[28px] border border-slate-200/80 bg-white/95 shadow-[0_18px_45px_rgba(15,23,42,0.05)]"
-      >
-        <div class="border-b border-slate-200/80 px-5 py-4">
-          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">Filters & Actions</p>
-          <h3 class="mt-2 text-lg font-semibold text-slate-950">筛选与批量操作</h3>
-        </div>
+      <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'px-5 py-4' }">
+        <template #header>
+          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Filters & Actions</p>
+          <h3 class="mt-2 text-lg font-semibold text-highlighted">筛选与批量操作</h3>
+        </template>
 
-        <div class="space-y-4 px-5 py-4">
+        <div class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex flex-wrap items-center gap-3">
               <USelectMenu
@@ -653,7 +644,7 @@ onMounted(() => {
               <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
               <UButton
                 v-if="selectedMissingHtmlArticles.length > 0"
-                color="blue"
+                color="primary"
                 variant="soft"
                 size="xs"
                 icon="i-lucide:download"
@@ -676,7 +667,7 @@ onMounted(() => {
                 @export-markdown-local="exportSelectedMarkdown('local')"
               >
                 <UButton
-                  color="white"
+                  color="neutral"
                   variant="solid"
                   size="xs"
                   icon="i-lucide:download"
@@ -687,7 +678,7 @@ onMounted(() => {
                 />
               </ButtonGroup>
               <UButton
-                color="rose"
+                color="error"
                 variant="soft"
                 size="xs"
                 icon="i-lucide:trash-2"
@@ -697,28 +688,29 @@ onMounted(() => {
               >
                 删除所选
               </UButton>
-              <UButton icon="i-lucide:refresh-cw" size="xs" variant="ghost" :loading="loading" @click="loadArticles">
+              <UButton icon="i-lucide:refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" @click="loadArticles">
                 刷新
               </UButton>
             </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-3 text-sm">
-            <span class="text-slate-500">共 {{ total }} 篇已同步文章</span>
-            <span v-if="selectedArticles.length > 0" class="font-medium text-rose-500">已选 {{ selectedArticles.length }} 篇</span>
+            <span class="text-muted">共 {{ total }} 篇已同步文章</span>
+            <span v-if="selectedArticles.length > 0" class="font-medium text-error">已选 {{ selectedArticles.length }} 篇</span>
           </div>
         </div>
-      </section>
+      </UCard>
 
-      <section
-        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-slate-200/80 bg-white/95 shadow-[0_18px_45px_rgba(15,23,42,0.05)]"
+      <UCard
+        variant="outline"
+        :ui="{ root: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl', header: 'px-5 py-4', body: 'min-h-0 flex-1 p-4', footer: 'px-4 py-4' }"
       >
-        <div class="border-b border-slate-200/80 px-5 py-4">
-          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">Article Inventory</p>
-          <h3 class="mt-2 text-lg font-semibold text-slate-950">同步文章列表</h3>
-        </div>
+        <template #header>
+          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Article Inventory</p>
+          <h3 class="mt-2 text-lg font-semibold text-highlighted">同步文章列表</h3>
+        </template>
 
-        <div class="min-h-0 flex-1 overflow-auto p-4">
+        <div class="min-h-0 flex-1 overflow-auto">
           <UTable
             v-model="selectedArticles"
             by="link"
@@ -729,18 +721,18 @@ onMounted(() => {
           >
             <template #title-data="{ row }">
               <div class="max-w-md">
-                <span class="line-clamp-1 font-medium" :title="row.title">{{ row.title }}</span>
-                <p v-if="row.digest" class="mt-0.5 line-clamp-1 text-xs text-gray-400">{{ row.digest }}</p>
+                <span class="line-clamp-1 font-medium text-highlighted" :title="row.title">{{ row.title }}</span>
+                <p v-if="row.digest" class="mt-0.5 line-clamp-1 text-xs text-muted">{{ row.digest }}</p>
               </div>
             </template>
 
             <template #create_time-data="{ row }">
-              <span class="text-sm text-gray-500">{{ formatTime(row.create_time) }}</span>
+              <span class="text-sm text-muted">{{ formatTime(row.create_time) }}</span>
             </template>
 
             <template #has_html-data="{ row }">
               <div class="flex items-center gap-2">
-                <UBadge :color="row.has_html ? 'green' : 'gray'" variant="subtle" size="xs">
+                <UBadge :color="row.has_html ? 'success' : 'neutral'" variant="subtle" size="xs">
                   {{ row.has_html ? '已缓存' : '未缓存' }}
                 </UBadge>
                 <UButton
@@ -758,7 +750,7 @@ onMounted(() => {
             </template>
 
             <template #has_analysis-data="{ row }">
-              <UBadge :color="row.has_analysis ? 'blue' : 'gray'" variant="subtle" size="xs">
+              <UBadge :color="row.has_analysis ? 'primary' : 'neutral'" variant="subtle" size="xs">
                 {{ row.has_analysis ? '已分析' : '未分析' }}
               </UBadge>
             </template>
@@ -769,6 +761,7 @@ onMounted(() => {
                   v-if="row.has_html"
                   size="xs"
                   variant="ghost"
+                  color="neutral"
                   icon="i-lucide:eye"
                   @click="previewArticle(row)"
                 >
@@ -777,6 +770,7 @@ onMounted(() => {
                 <UButton
                   size="xs"
                   variant="ghost"
+                  color="primary"
                   icon="i-lucide:brain"
                   @click="viewAnalysis(row)"
                 >
@@ -785,6 +779,7 @@ onMounted(() => {
                 <UButton
                   size="xs"
                   variant="ghost"
+                  color="neutral"
                   icon="i-lucide:external-link"
                   :to="row.link"
                   target="_blank"
@@ -794,7 +789,7 @@ onMounted(() => {
                 <UButton
                   size="xs"
                   variant="ghost"
-                  color="rose"
+                  color="error"
                   icon="i-lucide:trash-2"
                   :loading="deletingLinks.includes(row.link)"
                   :disabled="bulkDeleting || htmlDownloading"
@@ -807,16 +802,18 @@ onMounted(() => {
           </UTable>
         </div>
 
-        <div v-if="totalPages > 1" class="flex items-center justify-center gap-2 border-t border-slate-200/80 px-4 py-4">
-          <UButton size="xs" variant="ghost" :disabled="page <= 1" @click="page--">
+        <template v-if="totalPages > 1" #footer>
+          <div class="flex items-center justify-center gap-2">
+          <UButton size="xs" color="neutral" variant="ghost" :disabled="page <= 1" @click="page--">
             上一页
           </UButton>
-          <span class="text-sm text-gray-500">{{ page }} / {{ totalPages }}</span>
-          <UButton size="xs" variant="ghost" :disabled="page >= totalPages" @click="page++">
+          <span class="text-sm text-muted">{{ page }} / {{ totalPages }}</span>
+          <UButton size="xs" color="neutral" variant="ghost" :disabled="page >= totalPages" @click="page++">
             下一页
           </UButton>
-        </div>
-      </section>
+          </div>
+        </template>
+      </UCard>
     </div>
 
     <!-- HTML Preview Modal -->
@@ -825,13 +822,13 @@ onMounted(() => {
         <UCard class="h-full flex flex-col">
           <template #header>
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold line-clamp-1">{{ previewTitle }}</h3>
-              <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="previewOpen = false" />
+              <h3 class="line-clamp-1 text-base font-semibold text-highlighted">{{ previewTitle }}</h3>
+              <UButton icon="i-lucide:x" size="xs" color="neutral" variant="ghost" @click="previewOpen = false" />
             </div>
           </template>
 
           <div v-if="previewLoading" class="flex items-center justify-center py-8">
-            <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-gray-400" />
+            <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-muted" />
           </div>
           <HtmlRenderer v-else :html="previewHtml" v-model:show="previewOpen" />
         </UCard>
@@ -844,72 +841,72 @@ onMounted(() => {
         <UCard>
           <template #header>
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold line-clamp-1">AI 分析 - {{ analysisTitle }}</h3>
+              <h3 class="line-clamp-1 text-base font-semibold text-highlighted">AI 分析 - {{ analysisTitle }}</h3>
               <div class="flex items-center gap-2">
                 <UButton
                   size="xs"
-                  color="green"
+                  color="success"
                   :loading="analysisTriggering"
                   :disabled="analysisLoading"
                   @click="runAnalysis(false)"
                 >
                   {{ analysisResults.length > 0 ? '重新分析' : '开始分析' }}
                 </UButton>
-                <UButton icon="i-lucide:x" size="xs" variant="ghost" @click="analysisOpen = false" />
+                <UButton icon="i-lucide:x" size="xs" color="neutral" variant="ghost" @click="analysisOpen = false" />
               </div>
             </div>
           </template>
 
           <div v-if="analysisLoading" class="flex items-center justify-center py-8">
-            <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-gray-400" />
+            <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-muted" />
           </div>
 
-          <div v-else-if="analysisResults.length === 0" class="text-center py-8 text-gray-400">
+          <div v-else-if="analysisResults.length === 0" class="py-8 text-center text-muted">
             <UIcon name="i-lucide:brain" class="text-3xl mb-2" />
             <p>暂无分析结果，点击上方「开始分析」触发 AI 分析</p>
           </div>
 
           <div v-else class="space-y-4">
-            <div v-for="item in analysisResults" :key="item.type" class="border rounded-lg p-3 space-y-2">
+            <div v-for="item in analysisResults" :key="item.type" class="space-y-2 rounded-xl border border-muted p-3">
               <div class="flex items-center gap-2">
-                <UBadge color="blue" variant="subtle">{{ analysisLabels[item.type] || item.type }}</UBadge>
-                <span v-if="item.model" class="text-xs text-gray-400">{{ item.model }}</span>
+                <UBadge color="primary" variant="subtle">{{ analysisLabels[item.type] || item.type }}</UBadge>
+                <span v-if="item.model" class="text-xs text-muted">{{ item.model }}</span>
               </div>
 
             <div v-if="item.type === 'summary'" class="space-y-2">
-              <p class="text-sm">{{ (item.result as any).summary }}</p>
+              <p class="text-sm text-toned">{{ (item.result as any).summary }}</p>
               <div v-if="(item.result as any).keywords" class="flex flex-wrap gap-1">
-                <UBadge v-for="kw in (item.result as any).keywords" :key="kw" variant="subtle" color="gray" size="xs">
+                <UBadge v-for="kw in (item.result as any).keywords" :key="kw" variant="subtle" color="neutral" size="xs">
                   {{ kw }}
                 </UBadge>
               </div>
             </div>
 
             <div v-else-if="item.type === 'classification'" class="space-y-2">
-              <UBadge color="green" variant="solid">{{ (item.result as any).category }}</UBadge>
-              <p v-if="(item.result as any).topic" class="text-sm text-gray-600 dark:text-gray-400">
+              <UBadge color="success" variant="solid">{{ (item.result as any).category }}</UBadge>
+              <p v-if="(item.result as any).topic" class="text-sm text-toned">
                 {{ (item.result as any).topic }}
               </p>
               <div v-if="(item.result as any).tags" class="flex flex-wrap gap-1">
-                <UBadge v-for="tag in (item.result as any).tags" :key="tag" variant="subtle" color="purple" size="xs">
+                <UBadge v-for="tag in (item.result as any).tags" :key="tag" variant="subtle" color="secondary" size="xs">
                   {{ tag }}
                 </UBadge>
               </div>
             </div>
 
             <div v-else-if="item.type === 'style'" class="space-y-2">
-              <div class="flex items-center gap-3 text-sm">
+              <div class="flex items-center gap-3 text-sm text-toned">
                 <span>风格: <strong>{{ (item.result as any).style }}</strong></span>
                 <span>可读性: <strong>{{ (item.result as any).readability }}</strong>/10</span>
                 <span>质量: <strong>{{ (item.result as any).quality }}</strong>/10</span>
               </div>
-              <p v-if="(item.result as any).analysis" class="text-sm text-gray-600 dark:text-gray-400">
+              <p v-if="(item.result as any).analysis" class="text-sm text-toned">
                 {{ (item.result as any).analysis }}
               </p>
             </div>
 
             <div v-else>
-              <pre class="text-xs overflow-auto whitespace-pre-wrap">{{ JSON.stringify(item.result, null, 2) }}</pre>
+              <pre class="overflow-auto whitespace-pre-wrap rounded-lg bg-elevated p-3 text-xs text-toned">{{ JSON.stringify(item.result, null, 2) }}</pre>
             </div>
           </div>
           </div>

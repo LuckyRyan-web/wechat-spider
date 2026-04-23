@@ -8,6 +8,7 @@ import {
   fetchServerArticleAccounts,
   type ServerArticleAccountRow,
 } from '~/apis/server';
+import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import { websiteName } from '~/config';
 import {
   type ColumnVisibilityState,
@@ -195,72 +196,62 @@ function formatTime(ts: number): string {
 }
 
 function scoreColor(score: number): string {
-  if (score >= 8) return 'green';
-  if (score >= 5) return 'yellow';
-  return 'red';
+  if (score >= 8) return 'success';
+  if (score >= 5) return 'warning';
+  return 'error';
 }
 </script>
 
 <template>
-  <div class="h-full">
+  <div class="h-full bg-muted/30 dark:bg-default">
     <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">AI 分析</h1>
+      <h1 class="text-2xl font-semibold tracking-tight !text-highlighted">AI 分析</h1>
     </Teleport>
 
-    <div class="flex h-full flex-col gap-4 overflow-auto p-4">
-      <section
-        class="rounded-[28px] border border-slate-200/80 bg-white/90 p-5 shadow-[0_18px_45px_rgba(15,23,42,0.05)]"
-      >
+    <div class="flex h-full flex-col gap-4 overflow-auto p-4 lg:p-6">
+      <UCard variant="subtle" :ui="{ root: 'rounded-3xl', body: 'p-5 lg:p-6' }">
         <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-sky-700">Insights Workspace</p>
-            <h2 class="mt-2 text-2xl font-semibold tracking-[-0.04em] text-slate-950">已分析文章检索与质量筛选</h2>
-            <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Insights Workspace</p>
+            <h2 class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">已分析文章检索与质量筛选</h2>
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
               结合分类、标签、质量和可读性阈值，快速收缩到你要复查的文章集合。
             </p>
           </div>
 
           <div class="flex flex-wrap gap-2 xl:justify-end">
-            <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
-              公众号: {{ selectedAccountLabel }}
-            </span>
-            <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">
-              活跃筛选: {{ activeFilterCount }}
-            </span>
-            <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700">
-              当前结果: {{ total }} 篇
-            </span>
+            <UBadge color="neutral" variant="soft" size="lg">公众号: {{ selectedAccountLabel }}</UBadge>
+            <UBadge color="neutral" variant="soft" size="lg">活跃筛选: {{ activeFilterCount }}</UBadge>
+            <UBadge color="primary" variant="subtle" size="lg">当前结果: {{ total }} 篇</UBadge>
           </div>
         </div>
 
         <div class="mt-5 grid gap-3 md:grid-cols-3">
-          <div class="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">Coverage</p>
-            <p class="mt-3 text-3xl font-semibold tracking-[-0.05em] text-slate-950">{{ total }}</p>
-            <p class="mt-2 text-sm text-slate-500">符合当前筛选条件的文章总数</p>
+          <div class="rounded-2xl border border-muted bg-default/70 p-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Coverage</p>
+            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ total }}</p>
+            <p class="mt-2 text-sm text-muted">符合当前筛选条件的文章总数</p>
           </div>
-          <div class="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">Average Quality</p>
-            <p class="mt-3 text-3xl font-semibold tracking-[-0.05em] text-slate-950">{{ averageQuality }}</p>
-            <p class="mt-2 text-sm text-slate-500">当前页已分析文章的平均质量分</p>
+          <div class="rounded-2xl border border-muted bg-default/70 p-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Average Quality</p>
+            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ averageQuality }}</p>
+            <p class="mt-2 text-sm text-muted">当前页已分析文章的平均质量分</p>
           </div>
-          <div class="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">Average Readability</p>
-            <p class="mt-3 text-3xl font-semibold tracking-[-0.05em] text-slate-950">{{ averageReadability }}</p>
-            <p class="mt-2 text-sm text-slate-500">当前页已分析文章的平均可读性</p>
+          <div class="rounded-2xl border border-muted bg-default/70 p-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-muted">Average Readability</p>
+            <p class="mt-3 text-3xl font-semibold tracking-tight text-highlighted">{{ averageReadability }}</p>
+            <p class="mt-2 text-sm text-muted">当前页已分析文章的平均可读性</p>
           </div>
         </div>
-      </section>
+      </UCard>
 
-      <section
-        class="rounded-[28px] border border-slate-200/80 bg-white/95 shadow-[0_18px_45px_rgba(15,23,42,0.05)]"
-      >
-        <div class="border-b border-slate-200/80 px-5 py-4">
-          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">Filters</p>
-          <h3 class="mt-2 text-lg font-semibold text-slate-950">筛选条件</h3>
-        </div>
+      <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'px-5 py-4' }">
+        <template #header>
+          <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Filters</p>
+          <h3 class="mt-2 text-lg font-semibold text-highlighted">筛选条件</h3>
+        </template>
 
-        <div class="space-y-4 px-5 py-4">
+        <div class="space-y-4">
           <div class="flex flex-wrap items-center gap-3">
             <USelectMenu
               v-model="selectedFakeid"
@@ -304,7 +295,7 @@ function scoreColor(score: number): string {
 
           <div class="flex flex-wrap items-center gap-3">
             <div class="flex items-center gap-1.5">
-              <span class="whitespace-nowrap text-sm text-slate-500">质量 &ge;</span>
+              <span class="whitespace-nowrap text-sm text-muted">质量 &ge;</span>
               <UInput
                 v-model.number="minQuality"
                 type="number"
@@ -317,7 +308,7 @@ function scoreColor(score: number): string {
               />
             </div>
             <div class="flex items-center gap-1.5">
-              <span class="whitespace-nowrap text-sm text-slate-500">可读性 &ge;</span>
+              <span class="whitespace-nowrap text-sm text-muted">可读性 &ge;</span>
               <UInput
                 v-model.number="minReadability"
                 type="number"
@@ -337,28 +328,40 @@ function scoreColor(score: number): string {
               icon="i-lucide:search"
               @keydown.enter="onSearch"
             />
-            <UButton size="sm" variant="ghost" icon="i-lucide:rotate-ccw" @click="resetFilters(); onFilterChange();">
+            <UButton
+              size="sm"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide:rotate-ccw"
+              @click="
+                resetFilters();
+                onFilterChange();
+              "
+            >
               重置
             </UButton>
           </div>
         </div>
-      </section>
+      </UCard>
 
-      <section
-        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-slate-200/80 bg-white/95 shadow-[0_18px_45px_rgba(15,23,42,0.05)]"
+      <UCard
+        variant="outline"
+        :ui="{ root: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl', header: 'px-5 py-4', body: 'min-h-0 flex-1 p-4', footer: 'px-4 py-4' }"
       >
-        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 px-5 py-4">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">Article Inventory</p>
-            <h3 class="mt-2 text-lg font-semibold text-slate-950">分析结果列表</h3>
+        <template #header>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary">Article Inventory</p>
+              <h3 class="mt-2 text-lg font-semibold text-highlighted">分析结果列表</h3>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-sm text-muted">共 {{ total }} 篇文章</span>
+              <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
+            </div>
           </div>
-          <div class="flex items-center gap-3">
-            <span class="text-sm text-slate-500">共 {{ total }} 篇文章</span>
-            <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
-          </div>
-        </div>
+        </template>
 
-        <div class="min-h-0 flex-1 overflow-auto p-4">
+        <div class="min-h-0 flex-1 overflow-auto">
           <UTable
             :columns="visibleColumns"
             :rows="articles"
@@ -370,24 +373,24 @@ function scoreColor(score: number): string {
                 <a
                   :href="row.url"
                   target="_blank"
-                  class="line-clamp-1 font-medium text-sky-700 hover:underline"
+                  class="line-clamp-1 font-medium text-primary hover:underline"
                   :title="row.title"
                 >
                   {{ row.title }}
                 </a>
-                <p v-if="row.summary" class="mt-0.5 line-clamp-1 text-xs text-slate-400">{{ row.summary }}</p>
+                <p v-if="row.summary" class="mt-0.5 line-clamp-1 text-xs text-muted">{{ row.summary }}</p>
               </div>
             </template>
 
             <template #category-data="{ row }">
-              <UBadge v-if="row.category" color="green" variant="subtle" size="xs">
+              <UBadge v-if="row.category" color="success" variant="subtle" size="xs">
                 {{ row.category }}
               </UBadge>
             </template>
 
             <template #tags-data="{ row }">
               <div class="max-w-xs flex flex-wrap gap-1">
-                <UBadge v-for="tag in row.tags" :key="tag" variant="subtle" color="purple" size="xs">
+                <UBadge v-for="tag in row.tags" :key="tag" variant="subtle" color="secondary" size="xs">
                   {{ tag }}
                 </UBadge>
               </div>
@@ -406,25 +409,27 @@ function scoreColor(score: number): string {
             </template>
 
             <template #style-data="{ row }">
-              <span v-if="row.style" class="text-sm text-slate-600">{{ row.style }}</span>
+              <span v-if="row.style" class="text-sm text-toned">{{ row.style }}</span>
             </template>
 
             <template #create_time-data="{ row }">
-              <span class="text-sm text-slate-500">{{ formatTime(row.create_time) }}</span>
+              <span class="text-sm text-muted">{{ formatTime(row.create_time) }}</span>
             </template>
           </UTable>
         </div>
 
-        <div v-if="totalPages > 1" class="flex items-center justify-center gap-2 border-t border-slate-200/80 px-4 py-4">
-          <UButton size="xs" variant="ghost" :disabled="page <= 1" @click="page--">
-            上一页
-          </UButton>
-          <span class="text-sm text-slate-500">{{ page }} / {{ totalPages }}</span>
-          <UButton size="xs" variant="ghost" :disabled="page >= totalPages" @click="page++">
-            下一页
-          </UButton>
-        </div>
-      </section>
+        <template v-if="totalPages > 1" #footer>
+          <div class="flex items-center justify-center gap-2">
+            <UButton size="xs" color="neutral" variant="ghost" :disabled="page <= 1" @click="page--">
+              上一页
+            </UButton>
+            <span class="text-sm text-muted">{{ page }} / {{ totalPages }}</span>
+            <UButton size="xs" color="neutral" variant="ghost" :disabled="page >= totalPages" @click="page++">
+              下一页
+            </UButton>
+          </div>
+        </template>
+      </UCard>
     </div>
   </div>
 </template>

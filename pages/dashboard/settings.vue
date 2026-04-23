@@ -1,12 +1,12 @@
 <template>
-  <div class="h-full">
+  <div class="h-full bg-muted/30 dark:bg-default">
     <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">设置</h1>
+      <h1 class="text-2xl font-semibold tracking-tight !text-highlighted">设置</h1>
     </Teleport>
 
-    <div class="h-full overflow-scroll">
+    <div class="h-full overflow-auto p-4 lg:p-6">
       <SettingProxy />
-      <div class="flex flex-wrap">
+      <div class="grid gap-4 xl:grid-cols-2">
         <SettingExport />
         <SettingMisc />
       </div>

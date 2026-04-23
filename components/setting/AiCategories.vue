@@ -1,15 +1,15 @@
 <template>
-  <UCard class="mx-4 mt-10">
+  <UCard variant="outline" :ui="{ root: 'mt-4 rounded-3xl', header: 'px-5 py-4', body: 'p-5' }">
     <template #header>
-      <h3 class="text-2xl font-semibold">AI 分析分类</h3>
+      <h3 class="text-xl font-semibold text-highlighted">AI 分析分类</h3>
     </template>
 
     <div class="space-y-4">
-      <p class="text-sm text-gray-500">
+      <p class="text-sm text-muted">
         配置 AI 分析时使用的预定义分类。分析文章时，AI 会从这些分类中选择最匹配的一个。
       </p>
 
-      <div v-if="loading" class="flex items-center gap-2 text-sm text-gray-400">
+      <div v-if="loading" class="flex items-center gap-2 text-sm text-muted">
         <UIcon name="i-lucide:loader-2" class="animate-spin" />
         加载中...
       </div>
@@ -20,7 +20,7 @@
           <UBadge
             v-for="(cat, index) in categories"
             :key="index"
-            color="blue"
+            color="primary"
             variant="subtle"
             size="lg"
             class="cursor-default"
@@ -30,7 +30,7 @@
               icon="i-lucide:x"
               size="2xs"
               variant="link"
-              color="blue"
+              color="primary"
               :padded="false"
               class="ml-1"
               @click="removeCategory(index)"
@@ -47,17 +47,17 @@
             class="w-40"
             @keydown.enter="addCategory"
           />
-          <UButton size="sm" color="white" :disabled="!newCategory.trim()" @click="addCategory">
+          <UButton size="sm" color="neutral" variant="soft" :disabled="!newCategory.trim()" @click="addCategory">
             添加
           </UButton>
         </div>
 
         <!-- Save status -->
         <div class="flex items-center gap-2">
-          <span v-if="saving" class="text-xs text-gray-400">
+          <span v-if="saving" class="text-xs text-muted">
             <UIcon name="i-lucide:loader-2" class="animate-spin" /> 保存中...
           </span>
-          <span v-else-if="saved" class="text-xs text-green-500">
+          <span v-else-if="saved" class="text-xs text-success">
             已保存
           </span>
         </div>
@@ -97,7 +97,9 @@ async function saveCategories() {
     categories.value = res.categories;
     saved.value = true;
     if (saveTimeout) clearTimeout(saveTimeout);
-    saveTimeout = setTimeout(() => { saved.value = false; }, 2000);
+    saveTimeout = setTimeout(() => {
+      saved.value = false;
+    }, 2000);
   } catch (err: any) {
     console.error('Failed to save categories:', err?.message);
   } finally {

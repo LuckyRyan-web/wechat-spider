@@ -5,7 +5,7 @@
         <NuxtPage />
       </NuxtLayout>
 
-      <GlobalModalHost />
+      <LazyGlobalModalHost />
     </div>
   </UApp>
 </template>

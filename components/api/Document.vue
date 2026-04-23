@@ -29,34 +29,38 @@ const host = window.location.protocol + '//' + window.location.host;
 </script>
 
 <template>
-  <div class="space-y-5">
-    <h2 class="flex items-center space-x-3 text-2xl font-semibold font-serif py-2">
-      <span>{{ index }}. {{ name }}</span>
-      <ApiDebugModal :initial-selected="name" />
-    </h2>
+  <UCard variant="outline" :ui="{ root: 'rounded-3xl', header: 'px-5 py-4', body: 'space-y-5 p-5' }">
+    <template #header>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="flex items-center gap-3 text-2xl font-semibold text-highlighted">
+          <span>{{ index }}. {{ name }}</span>
+        </h2>
+        <ApiDebugModal :initial-selected="name" />
+      </div>
+    </template>
 
     <div>
-      <p class="font-semibold mb-2">简要描述</p>
-      <p class="font-serif">{{ description }}</p>
+      <p class="mb-2 font-semibold text-highlighted">简要描述</p>
+      <p class="text-toned">{{ description }}</p>
     </div>
     <div v-if="remark">
-      <p class="font-semibold mb-2">备注:</p>
-      <p class="text-rose-500">{{ remark }}</p>
+      <p class="mb-2 font-semibold text-highlighted">备注:</p>
+      <p class="text-error">{{ remark }}</p>
     </div>
     <div>
-      <p class="font-semibold mb-2">请求URL:</p>
-      <p class="font-mono border p-2 rounded-md">
-        <span class="text-gray-400">{{ host }}</span>
+      <p class="mb-2 font-semibold text-highlighted">请求 URL:</p>
+      <p class="rounded-xl border border-muted bg-elevated p-3 font-mono text-sm">
+        <span class="text-muted">{{ host }}</span>
         <span class="font-semibold">{{ url }}</span>
       </p>
     </div>
     <div>
-      <p class="font-semibold mb-2">请求方式:</p>
-      <p class="font-mono border p-2 rounded-md">{{ method }}</p>
+      <p class="mb-2 font-semibold text-highlighted">请求方式:</p>
+      <p class="w-fit rounded-xl border border-muted bg-elevated p-3 font-mono text-sm">{{ method }}</p>
     </div>
     <div>
-      <p class="font-semibold mb-2">参数:</p>
-      <div class="border rounded-md overflow-hidden">
+      <p class="mb-2 font-semibold text-highlighted">参数:</p>
+      <div class="overflow-hidden rounded-xl border border-muted">
         <table class="font-mono">
           <thead>
             <tr>
@@ -84,13 +88,13 @@ const host = window.location.protocol + '//' + window.location.host;
       </div>
     </div>
     <div>
-      <p class="font-semibold flex items-center mb-2">
+      <p class="mb-2 flex items-center font-semibold text-highlighted">
         <span class="mr-3">返回示例:</span>
-        <UToggle v-model="open" color="blue" on-icon="i-heroicons:eye" off-icon="i-heroicons:eye-slash" />
+        <UToggle v-model="open" color="primary" on-icon="i-heroicons:eye" off-icon="i-heroicons:eye-slash" />
       </p>
       <CodeSegment v-if="open" :code="responseSample" lang="json" />
     </div>
-  </div>
+  </UCard>
 </template>
 
 <style scoped>
@@ -100,14 +104,14 @@ table {
 }
 th,
 td {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-border-muted);
   padding: 8px;
   text-align: center;
 }
 thead {
-  background-color: #00005506;
+  background-color: var(--ui-bg-elevated);
 }
 tr:nth-child(even) {
-  background-color: #00005506;
+  background-color: color-mix(in oklab, var(--ui-bg-elevated) 55%, transparent);
 }
 </style>

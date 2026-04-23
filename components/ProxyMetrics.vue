@@ -1,17 +1,17 @@
 <template>
-  <div class="flex flex-wrap gap-x-10 gap-y-5">
+  <div class="grid gap-4 xl:grid-cols-2">
     <div
       v-for="account in accountMetrics"
       :key="account.name"
-      class="relative w-full max-w-2xl border p-5 rounded-md hover:shadow"
+      class="relative rounded-3xl border border-muted bg-default p-5 transition-shadow hover:shadow-sm"
     >
-      <h3 class="text-xl text-gray-600 font-mono mb-3" :title="account.name">节点: {{ account.domain }}</h3>
-      <UMeter v-if="account.metric" :value="account.metric.dailyRequests" :max="100_000" color="orange">
+      <h3 class="mb-3 pr-12 font-mono text-xl text-highlighted" :title="account.name">节点: {{ account.domain }}</h3>
+      <UMeter v-if="account.metric" :value="account.metric.dailyRequests" :max="100_000" color="warning">
         <template #indicator>
-          <div class="flex justify-between items-center text-gray-400">
+          <div class="flex items-center justify-between text-muted">
             <span>今日请求量</span>
             <p>
-              <span class="text-base text-green-500 font-semibold font-mono">
+              <span class="font-mono text-base font-semibold text-success">
                 {{ Math.round((Math.min(account.metric.dailyRequests, 100_000) / 100_000) * 100) }}%
               </span>
               <span class="font-mono text-xs">
@@ -23,36 +23,36 @@
           </div>
         </template>
       </UMeter>
-      <span v-else>状态未知</span>
-      <div class="flex items-center gap-3 absolute right-5 top-5">
+      <span v-else class="text-sm text-muted">状态未知</span>
+      <div class="absolute right-5 top-5 flex items-center gap-3">
         <div class="size-5">
           <UIcon
             v-if="account.copied"
             name="i-lucide:check"
-            class="size-5 text-gray-500 hover:text-gray-400 cursor-pointer"
+            class="size-5 cursor-pointer text-success"
           />
           <UTooltip v-else text="复制节点地址">
             <UIcon
               name="i-lucide:copy"
-              class="size-5 text-gray-500 hover:text-gray-400 cursor-pointer"
+              class="size-5 cursor-pointer text-muted hover:text-highlighted"
               @click="copyAddress(account)"
             />
           </UTooltip>
         </div>
       </div>
       <div class="mt-5">
-        <header class="flex justify-between items-center mb-2">
-          <h3 class="text-base text-gray-500">统计信息</h3>
+        <header class="mb-2 flex items-center justify-between">
+          <h3 class="text-base font-medium text-toned">统计信息</h3>
           <div class="size-5">
             <UIcon
               v-if="account.fetchAnalyticsLoading"
               name="i-lucide:loader"
-              class="size-5 text-gray-400 animate-spin"
+              class="size-5 animate-spin text-muted"
             />
             <UTooltip v-else text="节点使用信息">
               <UIcon
                 name="i-lucide:activity"
-                class="size-5 text-gray-500 hover:text-gray-400 cursor-pointer"
+                class="size-5 cursor-pointer text-muted hover:text-highlighted"
                 @click="nodeAnalytics(account)"
               />
             </UTooltip>
@@ -62,15 +62,15 @@
         <div
           v-for="item in account.topClientIPs"
           :key="item.clientIP"
-          class="relative flex justify-between items-center text-gray-400 hover:bg-gray-100 my-2 px-2 py-1 rounded overflow-hidden"
+          class="relative my-2 flex items-center justify-between overflow-hidden rounded px-2 py-1 text-muted"
         >
           <!-- 灰色背景条（全宽） -->
-          <div class="absolute inset-0 bg-gray-100 rounded"></div>
+          <div class="absolute inset-0 rounded bg-elevated"></div>
 
           <!-- 蓝色进度条（根据 count / total 动态宽度） -->
           <div
             :style="{ width: account.total ? (item.count / account.total) * 100 + '%' : '0%' }"
-            class="absolute inset-y-0 left-0 bg-blue-700 rounded-l"
+            class="absolute inset-y-0 left-0 rounded-l bg-primary/25"
           ></div>
 
           <!-- IP 和计数文字（在最上层） -->

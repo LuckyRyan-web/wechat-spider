@@ -1,64 +1,65 @@
 <template>
-  <div class="h-full">
+  <div class="h-full bg-muted/30 dark:bg-default">
     <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">公共代理</h1>
+      <h1 class="text-2xl font-semibold tracking-tight !text-highlighted">公共代理</h1>
     </Teleport>
 
-    <div class="flex flex-col h-full divide-y divide-gray-200">
-      <!-- header -->
-      <header class="px-4 py-5 sm:px-6">
-        <div class="flex justify-between items-center mb-3">
-          <h2 class="text-2xl font-semibold">统计信息</h2>
+    <div class="flex h-full flex-col gap-4 overflow-auto p-4 lg:p-6">
+      <UCard variant="subtle" :ui="{ root: 'rounded-3xl', body: 'p-5 lg:p-6' }">
+        <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Proxy Pool</p>
+            <h2 class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">公共代理节点统计</h2>
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
+              公共代理资源有限，请合理使用。若需抓取大量数据，请搭建私有代理节点。
+            </p>
+            <p class="mt-3 rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm font-medium text-warning">
+              所有代理额度将在每天早上 8:00 刷新。若发现某 IP 滥用公共代理，可能会被封禁。
+            </p>
+          </div>
 
-          <p class="font-serif font-bold">可用: {{ totalSuccess }}，不可用: {{ totalFailure }}</p>
-        </div>
-        <div class="flex justify-between items-center">
-          <p class="text-rose-500 text-sm">
-            警告: 公共代理资源有限，请合理使用。 若需抓取大量数据，请搭建自己的私有代理节点。<br />
-            若发现某ip存在滥用公共代理从而导致官网无法使用，将有可能被封禁。
-          </p>
-          <p class="mt-2 px-3 py-2 text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-300 rounded-md dark:text-amber-300 dark:bg-amber-900/30 dark:border-amber-700">
-            所有代理额度将在每天早上 8:00 刷新。
-          </p>
-          <UPopover :content="{ side: 'left', align: 'start' }" arrow>
-            <UButton
-              :icon="hasBlocked ? 'i-lucide:annoyed' : 'i-lucide:smile'"
-              variant="link"
-              :color="hasBlocked ? 'rose' : 'green'"
-            />
+          <div class="flex flex-wrap items-center gap-2 xl:justify-end">
+            <UBadge color="success" variant="subtle" size="lg">可用: {{ totalSuccess }}</UBadge>
+            <UBadge color="error" variant="subtle" size="lg">不可用: {{ totalFailure }}</UBadge>
+            <UPopover :content="{ side: 'left', align: 'start' }" arrow>
+              <UButton
+                :icon="hasBlocked ? 'i-lucide:annoyed' : 'i-lucide:smile'"
+                variant="ghost"
+                :color="hasBlocked ? 'error' : 'success'"
+              />
 
-            <template #content>
-              <div class="p-4 space-y-3 max-h-80 overflow-y-scroll">
-                <div>
-                  <p>当前IP:</p>
-                  <code class="font-medium" :class="hasBlocked ? 'text-rose-500' : 'text-green-500'">
-                    {{ currentIP }}
-                  </code>
+              <template #content>
+                <div class="max-h-80 space-y-3 overflow-y-auto p-4">
+                  <div>
+                    <p class="text-sm text-muted">当前 IP:</p>
+                    <code class="font-medium" :class="hasBlocked ? 'text-error' : 'text-success'">
+                      {{ currentIP }}
+                    </code>
+                  </div>
+                  <div>
+                    <p class="flex min-w-64 items-center justify-between">
+                      <span class="text-sm text-highlighted">已被封禁 IP:</span>
+                      <span class="text-xs text-muted">若存在误伤，请联系开发者</span>
+                    </p>
+                    <ul>
+                      <li v-for="ip in blockedIPS" :key="ip">
+                        <code class="text-error">{{ ip }}</code>
+                      </li>
+                    </ul>
+                  </div>
                 </div>
-                <div>
-                  <p class="flex justify-between items-center min-w-64">
-                    <span>已被封禁IP:</span>
-                    <span class="text-xs text-gray-500">若存在误伤，请联系开发者</span>
-                  </p>
-                  <ul>
-                    <li v-for="ip in blockedIPS" :key="ip">
-                      <code class="text-rose-500">{{ ip }}</code>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </template>
-          </UPopover>
+              </template>
+            </UPopover>
+          </div>
         </div>
-      </header>
+      </UCard>
 
-      <!-- 数据展示区 -->
-      <div class="flex-1 px-4 py-5 sm:py-6 overflow-y-scroll">
+      <UCard variant="outline" :ui="{ root: 'min-h-0 flex-1 rounded-3xl', body: 'min-h-0 p-4 lg:p-5' }">
         <div v-if="loading" class="flex justify-center items-center mt-5">
-          <Loader :size="28" class="animate-spin text-slate-500" />
+          <Loader :size="28" class="animate-spin text-muted" />
         </div>
         <ProxyMetrics :data="metricsData" />
-      </div>
+      </UCard>
     </div>
   </div>
 </template>
