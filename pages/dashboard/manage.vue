@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { websiteName } from '~/config';
-import { dashboardCardUi, dashboardIntroClass, dashboardPageContentClass, dashboardTabsUi } from '~/utils/dashboard-ui';
+import { dashboardTabsUi } from '~/utils/dashboard-ui';
 
 useHead({
-    title: `任务管理 | ${websiteName}`,
+  title: `任务管理 | ${websiteName}`,
 });
 
 const tabs = [
-    { key: 'watch', label: '监控公众号', icon: 'i-lucide:eye' },
-    { key: 'tasks', label: '任务历史', icon: 'i-lucide:list-checks' },
+  { key: 'watch', label: '监控公众号', icon: 'i-lucide:eye' },
+  { key: 'tasks', label: '任务历史', icon: 'i-lucide:list-checks' },
 ];
+const manageTabsUi = {
+  ...dashboardTabsUi,
+  root: 'flex min-h-0 flex-1 flex-col gap-3',
+  content: 'min-h-0 flex-1 focus:outline-none',
+};
 </script>
 
 <template>
@@ -18,33 +23,13 @@ const tabs = [
             <h1 class="text-2xl font-semibold tracking-tight !text-highlighted">任务管理</h1>
         </Teleport>
 
-        <div :class="dashboardPageContentClass">
-            <section :class="dashboardIntroClass">
-                <div>
-                    <p class="text-sm text-muted">管理自动爬取、自动分析的监控账号和任务运行结果。</p>
-                </div>
-                <div class="flex flex-wrap gap-2 lg:justify-end">
-                    <UBadge color="neutral" variant="soft">自动爬取</UBadge>
-                    <UBadge color="neutral" variant="soft">自动分析</UBadge>
-                    <UBadge color="primary" variant="subtle">任务追踪</UBadge>
-                </div>
-            </section>
-
-            <UCard variant="outline" :ui="dashboardCardUi">
-                <template #header>
-                    <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Workspace</p>
-                    <h3 class="mt-1 text-base font-semibold text-highlighted">任务视图切换</h3>
+        <div class="flex min-h-0 flex-1 flex-col overflow-auto px-4 pt-2 pb-4 sm:px-6 sm:pt-3 sm:pb-6">
+            <UTabs :items="tabs" value-key="key" default-value="watch" :ui="manageTabsUi" class="min-h-0 flex-1">
+                <template #content="{ item }">
+                    <ManageWatchAccounts v-if="item.key === 'watch'" />
+                    <ManageTaskHistory v-if="item.key === 'tasks'" />
                 </template>
-
-                <UTabs :items="tabs" value-key="key" default-value="watch" :ui="dashboardTabsUi" class="w-full">
-                    <template #content="{ item }">
-                        <div class="pt-1">
-                            <ManageWatchAccounts v-if="item.key === 'watch'" />
-                            <ManageTaskHistory v-if="item.key === 'tasks'" />
-                        </div>
-                    </template>
-                </UTabs>
-            </UCard>
+            </UTabs>
         </div>
     </div>
 </template>

@@ -3,24 +3,24 @@ import CodeSegment from '~/components/api/CodeSegment.vue';
 import { dashboardCardUi } from '~/utils/dashboard-ui';
 
 interface TParam {
-    name: string;
-    location: string;
-    label: string;
-    required: boolean;
-    default: string;
-    type: string;
-    remark: string;
+  name: string;
+  location: string;
+  label: string;
+  required: boolean;
+  default: string;
+  type: string;
+  remark: string;
 }
 
 interface Props {
-    index: number;
-    name: string;
-    description: string;
-    url: string;
-    method: string;
-    params: TParam[];
-    responseSample: any;
-    remark?: string;
+  index: number;
+  name: string;
+  description: string;
+  url: string;
+  method: string;
+  params: TParam[];
+  responseSample: any;
+  remark?: string;
 }
 defineProps<Props>();
 
@@ -31,14 +31,13 @@ const host = window.location.protocol + '//' + window.location.host;
 
 <template>
     <UCard variant="outline" :ui="{ ...dashboardCardUi, body: 'space-y-4 p-4 sm:p-5' }">
-        <template #header>
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="flex items-center gap-3 text-base font-semibold text-highlighted">
-                    <span>{{ index }}. {{ name }}</span>
-                </h2>
-                <ApiDebugModal :initial-selected="name" />
-            </div>
-        </template>
+            <template #header>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="flex items-center gap-3 text-base font-semibold text-highlighted">
+                        <span>{{ index }}. {{ name }}</span>
+                    </h2>
+                </div>
+            </template>
 
         <div>
             <p class="mb-2 font-semibold text-highlighted">简要描述</p>

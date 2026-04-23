@@ -133,14 +133,6 @@
                                     </UButton>
                                 </div>
                             </div>
-                            <UButton
-                                v-if="isDev"
-                                :loading="pullArticleLoading"
-                                class="absolute top-3 right-3"
-                                @click="pullData(credential.biz)"
-                            >
-                                拉取数据
-                            </UButton>
                         </li>
                     </ul>
                 </div>
@@ -151,48 +143,40 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs';
-import { getArticleList, getArticleListWithCredential } from '~/apis';
+import { getArticleList } from '~/apis';
 import { fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
 import LoginModal from '~/components/modal/Login.vue';
 import toastFactory from '~/composables/toast';
 import useLoginCheck from '~/composables/useLoginCheck';
-import { CREDENTIAL_API_HOST, CREDENTIAL_LIVE_MINUTES, isDev } from '~/config';
+import { CREDENTIAL_API_HOST, CREDENTIAL_LIVE_MINUTES } from '~/config';
 import type { ParsedCredential } from '~/types/credential';
 import { dashboardTabsUi } from '~/utils/dashboard-ui';
 
 export type CredentialState = 'active' | 'inactive' | 'warning';
 
 const emit = defineEmits<{
-    (e: 'update:pendingCount', value: number): void;
+  (e: 'update:pendingCount', value: number): void;
 }>();
 
 const open = defineModel<boolean>('open', { default: false });
 const state = defineModel<CredentialState>('state', { default: 'inactive' });
 
-const pullArticleLoading = ref(false);
-async function pullData(fakeid: string) {
-    pullArticleLoading.value = true;
-    const articles = await getArticleListWithCredential(fakeid);
-    console.log(articles);
-    pullArticleLoading.value = false;
-}
-
 const tabs = [
-    {
-        key: 'wxdown',
-        label: 'wxdown 程序版',
-    },
-    {
-        key: 'mitmproxy',
-        label: 'mitmproxy 插件版',
-    },
+  {
+    key: 'wxdown',
+    label: 'wxdown 程序版',
+  },
+  {
+    key: 'mitmproxy',
+    label: 'mitmproxy 插件版',
+  },
 ];
 
 const { checkLogin } = useLoginCheck();
 
 const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
 for (const item of credentials.value) {
-    item.valid = Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES;
+  item.valid = Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES;
 }
 const validCredentialCount = computed(() => credentials.value.filter(c => c.valid).length);
 const pendingCredentialCount = computed(() => credentials.value.filter(c => c.valid && !c.added).length);
@@ -203,47 +187,47 @@ const knownAccounts = ref<ServerArticleAccountRow[]>([]);
 const addingBiz = ref<string | null>(null);
 
 function getKnownAccount(fakeid: string) {
-    return knownAccounts.value.find(item => item.fakeid === fakeid);
+  return knownAccounts.value.find(item => item.fakeid === fakeid);
 }
 
 async function loadKnownAccounts() {
-    try {
-        const response = await fetchServerArticleAccounts();
-        knownAccounts.value = response.accounts;
-    } catch (error) {
-        console.error('加载服务端公众号汇总失败:', error);
-    }
+  try {
+    const response = await fetchServerArticleAccounts();
+    knownAccounts.value = response.accounts;
+  } catch (error) {
+    console.error('加载服务端公众号汇总失败:', error);
+  }
 }
 
 function refreshCredentialAddedState() {
-    credentials.value.forEach(credential => {
-        credential.added = Boolean(getKnownAccount(credential.biz));
-    });
+  credentials.value.forEach(credential => {
+    credential.added = Boolean(getKnownAccount(credential.biz));
+  });
 }
 
 // 监听账号事件，及时更新当前凭据项的按钮状态
 const { accountEventBus } = useAccountEventBus();
 accountEventBus.on((event, payload) => {
-    if (event === 'account-added') {
-        const target = credentials.value.find(item => item.biz === payload?.fakeid);
-        if (target) {
-            target.added = true;
-        }
-    } else if (event === 'account-removed') {
-        const target = credentials.value.find(item => item.biz === payload?.fakeid);
-        if (target) {
-            target.added = false;
-        }
-        knownAccounts.value = knownAccounts.value.filter(item => item.fakeid !== payload?.fakeid);
+  if (event === 'account-added') {
+    const target = credentials.value.find(item => item.biz === payload?.fakeid);
+    if (target) {
+      target.added = true;
     }
+  } else if (event === 'account-removed') {
+    const target = credentials.value.find(item => item.biz === payload?.fakeid);
+    if (target) {
+      target.added = false;
+    }
+    knownAccounts.value = knownAccounts.value.filter(item => item.fakeid !== payload?.fakeid);
+  }
 });
 
 interface Credential {
-    url: string;
-    set_cookie: string;
-    timestamp: number;
-    name: string;
-    avatar: string;
+  url: string;
+  set_cookie: string;
+  timestamp: number;
+  name: string;
+  avatar: string;
 }
 
 let timer: number;
@@ -252,73 +236,72 @@ let listenRetryTimer: number | null = null;
 const monitoring = ref(JSON.parse(localStorage.getItem('auto-detect-credentials:monitoring') as string) || false);
 
 function start() {
-    monitoring.value = true;
-    const oldTimer = localStorage.getItem('auto-detect-credentials:monitoring-timer');
-    if (oldTimer) {
-        window.clearInterval(parseInt(oldTimer));
-    }
+  monitoring.value = true;
+  const oldTimer = localStorage.getItem('auto-detect-credentials:monitoring-timer');
+  if (oldTimer) {
+    window.clearInterval(parseInt(oldTimer));
+  }
+  fetchCredentials();
+  timer = window.setInterval(() => {
     fetchCredentials();
-    timer = window.setInterval(() => {
-        fetchCredentials();
-    }, 3000);
-    localStorage.setItem('auto-detect-credentials:monitoring', 'true');
-    localStorage.setItem('auto-detect-credentials:monitoring-timer', timer.toString());
+  }, 3000);
+  localStorage.setItem('auto-detect-credentials:monitoring', 'true');
+  localStorage.setItem('auto-detect-credentials:monitoring-timer', timer.toString());
 }
 function stop() {
-    monitoring.value = false;
-    localStorage.setItem('auto-detect-credentials:monitoring', 'false');
-    window.clearInterval(timer);
+  monitoring.value = false;
+  localStorage.setItem('auto-detect-credentials:monitoring', 'false');
+  window.clearInterval(timer);
 }
 
 // 监听服务重试机制
 function scheduleListenRetry() {
-    if (listenRetryTimer) {
-        window.clearTimeout(listenRetryTimer);
-    }
+  if (listenRetryTimer) {
+    window.clearTimeout(listenRetryTimer);
+  }
 
-    // 如果是手动停止的，则不重试
-    if (manulStopped) return;
+  // 如果是手动停止的，则不重试
+  if (manulStopped) return;
 
-    listenRetryTimer = window.setTimeout(() => {
-        startListenService();
-    }, 5000);
+  listenRetryTimer = window.setTimeout(() => {
+    startListenService();
+  }, 5000);
 }
 
 // 清除重试定时器
 function clearRetryTimer() {
-    if (listenRetryTimer) {
-        window.clearTimeout(listenRetryTimer);
-        listenRetryTimer = null;
-    }
+  if (listenRetryTimer) {
+    window.clearTimeout(listenRetryTimer);
+    listenRetryTimer = null;
+  }
 }
 
 onMounted(() => {
-    if (monitoring.value) {
-        start();
-    }
-    loadKnownAccounts().then(() => refreshCredentialAddedState());
-    startListenService();
+  if (monitoring.value) {
+    start();
+  }
+  loadKnownAccounts().then(() => refreshCredentialAddedState());
 });
 
 onUnmounted(() => {
-    clearRetryTimer();
+  clearRetryTimer();
 });
 
 // 下载 credential.py 插件
 async function downloadPlugin() {
-    const link = document.createElement('a');
-    link.href = '/plugins/credential.py';
-    link.download = 'credential.py';
-    link.click();
+  const link = document.createElement('a');
+  link.href = '/plugins/credential.py';
+  link.download = 'credential.py';
+  link.click();
 }
 
 // 下载 wxdown-service 程序
 async function downloadProgram() {
-    const link = document.createElement('a');
-    link.target = '_blank';
-    link.href = 'https://github.com/wechat-article/wxdown-service/releases';
-    link.download = 'wxdown-service';
-    link.click();
+  const link = document.createElement('a');
+  link.target = '_blank';
+  link.href = 'https://github.com/wechat-article/wxdown-service/releases';
+  link.download = 'wxdown-service';
+  link.click();
 }
 
 const apiKey = ref(localStorage.getItem('auto-detect-credentials:apikey') as string);
@@ -327,95 +310,95 @@ const authorized = ref(false);
 
 // 认证
 async function authorize() {
-    try {
-        authorizeBtnLoading.value = true;
-        const response = await fetch(`${CREDENTIAL_API_HOST}/authorize`, {
-            method: 'GET',
-            headers: {
-                Authorization: apiKey.value,
-            },
-        });
-        if (response.status === 200) {
-            authorized.value = true;
-            localStorage.setItem('auto-detect-credentials:apikey', apiKey.value);
-            alert('认证成功');
-        } else {
-            authorized.value = false;
-            localStorage.removeItem('auto-detect-credentials:apikey');
-            alert('认证失败，请确认 API Key 是否正确');
-        }
-    } catch (error: any) {
-        if (error.message === 'Failed to fetch') {
-            alert('mitmproxy 服务未启动');
-        } else {
-            alert(error.message);
-        }
-        authorized.value = false;
-    } finally {
-        authorizeBtnLoading.value = false;
+  try {
+    authorizeBtnLoading.value = true;
+    const response = await fetch(`${CREDENTIAL_API_HOST}/authorize`, {
+      method: 'GET',
+      headers: {
+        Authorization: apiKey.value,
+      },
+    });
+    if (response.status === 200) {
+      authorized.value = true;
+      localStorage.setItem('auto-detect-credentials:apikey', apiKey.value);
+      alert('认证成功');
+    } else {
+      authorized.value = false;
+      localStorage.removeItem('auto-detect-credentials:apikey');
+      alert('认证失败，请确认 API Key 是否正确');
     }
+  } catch (error: any) {
+    if (error.message === 'Failed to fetch') {
+      alert('mitmproxy 服务未启动');
+    } else {
+      alert(error.message);
+    }
+    authorized.value = false;
+  } finally {
+    authorizeBtnLoading.value = false;
+  }
 }
 
 // 获取数据
 async function fetchCredentials() {
-    let result: Credential[] = [];
-    try {
-        const response = await fetch(`${CREDENTIAL_API_HOST}/credentials`, {
-            method: 'GET',
-            headers: {
-                Authorization: apiKey.value,
-            },
-        });
-        if (response.status === 404) {
-            result = [];
-        } else if (response.status !== 200) {
-            authorized.value = false;
-            stop();
-            return;
-        } else {
-            result = await response.json();
-        }
-    } catch (error) {
-        console.error(error);
-        authorized.value = false;
-        stop();
-        return;
+  let result: Credential[] = [];
+  try {
+    const response = await fetch(`${CREDENTIAL_API_HOST}/credentials`, {
+      method: 'GET',
+      headers: {
+        Authorization: apiKey.value,
+      },
+    });
+    if (response.status === 404) {
+      result = [];
+    } else if (response.status !== 200) {
+      authorized.value = false;
+      stop();
+      return;
+    } else {
+      result = await response.json();
+    }
+  } catch (error) {
+    console.error(error);
+    authorized.value = false;
+    stop();
+    return;
+  }
+
+  const _credentials: ParsedCredential[] = [];
+  for (const item of result) {
+    const searchParams = new URL(item.url).searchParams;
+    const __biz = searchParams.get('__biz')!;
+    const uin = searchParams.get('uin')!;
+    const key = searchParams.get('key')!;
+    const pass_ticket = searchParams.get('pass_ticket')!;
+
+    let wap_sid2 = null;
+    const matchResult = item.set_cookie.match(/wap_sid2=(?<wap_sid2>.+?);/);
+    if (matchResult && matchResult.groups && matchResult.groups.wap_sid2) {
+      wap_sid2 = matchResult.groups.wap_sid2;
+    }
+    // 验证完整性
+    if (!__biz || !uin || !key || !pass_ticket || !wap_sid2) {
+      continue;
     }
 
-    const _credentials: ParsedCredential[] = [];
-    for (const item of result) {
-        const searchParams = new URL(item.url).searchParams;
-        const __biz = searchParams.get('__biz')!;
-        const uin = searchParams.get('uin')!;
-        const key = searchParams.get('key')!;
-        const pass_ticket = searchParams.get('pass_ticket')!;
-
-        let wap_sid2 = null;
-        const matchResult = item.set_cookie.match(/wap_sid2=(?<wap_sid2>.+?);/);
-        if (matchResult && matchResult.groups && matchResult.groups.wap_sid2) {
-            wap_sid2 = matchResult.groups.wap_sid2;
-        }
-        // 验证完整性
-        if (!__biz || !uin || !key || !pass_ticket || !wap_sid2) {
-            continue;
-        }
-
-        const info = getKnownAccount(__biz);
-        _credentials.push({
-            nickname: item.name || info?.nickname,
-            avatar: item.avatar || info?.round_head_img,
-            biz: __biz,
-            uin: uin,
-            key: key,
-            pass_ticket: pass_ticket,
-            wap_sid2: wap_sid2,
-            timestamp: item.timestamp,
-            time: dayjs(item.timestamp).format('YYYY-MM-DD HH:mm:ss'),
-            valid: Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES,
-            added: Boolean(info),
-        });
-    }
-    credentials.value = _credentials.sort((a, b) => b.timestamp - a.timestamp);
+    const info = getKnownAccount(__biz);
+    _credentials.push({
+      nickname: item.name || info?.nickname,
+      avatar: item.avatar || info?.round_head_img,
+      biz: __biz,
+      uin: uin,
+      key: key,
+      pass_ticket: pass_ticket,
+      wap_sid2: wap_sid2,
+      timestamp: item.timestamp,
+      time: dayjs(item.timestamp).format('YYYY-MM-DD HH:mm:ss'),
+      valid: Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES,
+      added: Boolean(info),
+    });
+  }
+  credentials.value = _credentials.sort((a, b) => b.timestamp - a.timestamp);
 }
 
 const wsURL = ref('ws://127.0.0.1:65001');
@@ -424,137 +407,137 @@ let _ws: WebSocket | null = null;
 
 // 启动监听服务
 async function startListenService(isManual = false) {
-    const url = wsURL.value.trim();
-    if (!url) {
-        return;
+  const url = wsURL.value.trim();
+  if (!url) {
+    return;
+  }
+  if (isManual) {
+    // 手动启动时，取消手动停止标记
+    manulStopped = false;
+  }
+  const ws = new WebSocket(url);
+  ws.addEventListener('open', () => {
+    wsMonitoring.value = true;
+    _ws = ws;
+    clearRetryTimer();
+  });
+  ws.addEventListener('message', async evt => {
+    let result = [];
+    try {
+      result = JSON.parse(evt.data);
+    } catch (e) {
+      console.warn('解析失败: ', e);
     }
-    if (isManual) {
-        // 手动启动时，取消手动停止标记
-        manulStopped = false;
+    const _credentials: ParsedCredential[] = [];
+    for (const item of result) {
+      const searchParams = new URL(item.url).searchParams;
+      const __biz = searchParams.get('__biz')!;
+      const uin = searchParams.get('uin')!;
+      const key = searchParams.get('key')!;
+      const pass_ticket = searchParams.get('pass_ticket')!;
+
+      let wap_sid2 = null;
+      const matchResult = item.set_cookie.match(/wap_sid2=(?<wap_sid2>.+?);/);
+      if (matchResult && matchResult.groups && matchResult.groups.wap_sid2) {
+        wap_sid2 = matchResult.groups.wap_sid2;
+      }
+      // 验证完整性
+      if (!__biz || !uin || !key || !pass_ticket || !wap_sid2) {
+        continue;
+      }
+
+      const info = getKnownAccount(__biz);
+      _credentials.push({
+        nickname: item.name || info?.nickname,
+        avatar: item.avatar || info?.round_head_img,
+        biz: __biz,
+        uin: uin,
+        key: key,
+        pass_ticket: pass_ticket,
+        wap_sid2: wap_sid2,
+        timestamp: item.timestamp,
+        time: dayjs(item.timestamp).format('YYYY-MM-DD HH:mm:ss'),
+        valid: Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES,
+        added: Boolean(info),
+      });
     }
-    const ws = new WebSocket(url);
-    ws.addEventListener('open', () => {
-        wsMonitoring.value = true;
-        _ws = ws;
-        clearRetryTimer();
-    });
-    ws.addEventListener('message', async evt => {
-        let result = [];
-        try {
-            result = JSON.parse(evt.data);
-        } catch (e) {
-            console.warn('解析失败: ', e);
-        }
-        const _credentials: ParsedCredential[] = [];
-        for (const item of result) {
-            const searchParams = new URL(item.url).searchParams;
-            const __biz = searchParams.get('__biz')!;
-            const uin = searchParams.get('uin')!;
-            const key = searchParams.get('key')!;
-            const pass_ticket = searchParams.get('pass_ticket')!;
-
-            let wap_sid2 = null;
-            const matchResult = item.set_cookie.match(/wap_sid2=(?<wap_sid2>.+?);/);
-            if (matchResult && matchResult.groups && matchResult.groups.wap_sid2) {
-                wap_sid2 = matchResult.groups.wap_sid2;
-            }
-            // 验证完整性
-            if (!__biz || !uin || !key || !pass_ticket || !wap_sid2) {
-                continue;
-            }
-
-            const info = getKnownAccount(__biz);
-            _credentials.push({
-                nickname: item.name || info?.nickname,
-                avatar: item.avatar || info?.round_head_img,
-                biz: __biz,
-                uin: uin,
-                key: key,
-                pass_ticket: pass_ticket,
-                wap_sid2: wap_sid2,
-                timestamp: item.timestamp,
-                time: dayjs(item.timestamp).format('YYYY-MM-DD HH:mm:ss'),
-                valid: Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES,
-                added: Boolean(info),
-            });
-        }
-        credentials.value = _credentials.sort((a, b) => b.timestamp - a.timestamp);
-    });
-    ws.addEventListener('close', () => {
-        wsMonitoring.value = false;
-        _ws = null;
-        scheduleListenRetry();
-    });
-    ws.addEventListener('error', evt => {
-        scheduleListenRetry();
-    });
+    credentials.value = _credentials.sort((a, b) => b.timestamp - a.timestamp);
+  });
+  ws.addEventListener('close', () => {
+    wsMonitoring.value = false;
+    _ws = null;
+    scheduleListenRetry();
+  });
+  ws.addEventListener('error', evt => {
+    scheduleListenRetry();
+  });
 }
 
 // 停止监听服务
 async function stopListenService() {
-    manulStopped = true;
-    if (_ws) {
-        _ws.close();
-    }
-    clearRetryTimer();
+  manulStopped = true;
+  if (_ws) {
+    _ws.close();
+  }
+  clearRetryTimer();
 }
 
 async function addAccount(credential: ParsedCredential) {
-    if (credential.added || addingBiz.value === credential.biz) {
-        return;
-    }
-    if (!checkLogin()) return;
+  if (credential.added || addingBiz.value === credential.biz) {
+    return;
+  }
+  if (!checkLogin()) return;
 
-    addingBiz.value = credential.biz;
-    const nickname = credential.nickname || credential.biz;
-    const account = {
-        fakeid: credential.biz,
-        completed: false,
-        count: 0,
-        articles: 0,
-        total_count: 0,
-        nickname: credential.nickname,
-        round_head_img: credential.avatar,
-    };
+  addingBiz.value = credential.biz;
+  const nickname = credential.nickname || credential.biz;
+  const account = {
+    fakeid: credential.biz,
+    completed: false,
+    count: 0,
+    articles: 0,
+    total_count: 0,
+    nickname: credential.nickname,
+    round_head_img: credential.avatar,
+  };
 
-    try {
-        await getArticleList(account, 0);
-        await loadKnownAccounts();
-        credential.added = true;
-        toast.success('公众号添加成功', `已成功添加公众号【${nickname}】`);
-        // 通知其他视图（如公众号管理列表）立即刷新
-        accountEventBus.emit('account-added', { fakeid: credential.biz });
-    } catch (error: any) {
-        if (error?.message === 'session expired') {
-            modal.open(LoginModal);
-        } else {
-            toast.error('添加公众号失败', error?.message || '未知错误');
-        }
-    } finally {
-        addingBiz.value = null;
+  try {
+    await getArticleList(account, 0);
+    await loadKnownAccounts();
+    credential.added = true;
+    toast.success('公众号添加成功', `已成功添加公众号【${nickname}】`);
+    // 通知其他视图（如公众号管理列表）立即刷新
+    accountEventBus.emit('account-added', { fakeid: credential.biz });
+  } catch (error: any) {
+    if (error?.message === 'session expired') {
+      modal.open(LoginModal);
+    } else {
+      toast.error('添加公众号失败', error?.message || '未知错误');
     }
+  } finally {
+    addingBiz.value = null;
+  }
 }
 
 watchEffect(() => {
-    if (!monitoring.value && !wsMonitoring.value) {
-        state.value = 'inactive';
-    } else if (monitoring.value || wsMonitoring.value) {
-        state.value = 'active';
-    } else {
-        state.value = 'warning';
-    }
+  if (!monitoring.value && !wsMonitoring.value) {
+    state.value = 'inactive';
+  } else if (monitoring.value || wsMonitoring.value) {
+    state.value = 'active';
+  } else {
+    state.value = 'warning';
+  }
 });
 
 watchEffect(() => {
-    emit('update:pendingCount', pendingCredentialCount.value);
+  emit('update:pendingCount', pendingCredentialCount.value);
 });
 
 const copied = ref(false);
 function copy(text: string) {
-    navigator.clipboard.writeText(text);
-    copied.value = true;
-    setTimeout(() => {
-        copied.value = false;
-    }, 1000);
+  navigator.clipboard.writeText(text);
+  copied.value = true;
+  setTimeout(() => {
+    copied.value = false;
+  }, 1000);
 }
 </script>

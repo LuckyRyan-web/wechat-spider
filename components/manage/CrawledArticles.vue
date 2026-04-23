@@ -18,12 +18,7 @@ import {
 import HtmlRenderer from '~/components/preview/HtmlRenderer.vue';
 import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
-import {
-    dashboardIntroClass,
-    dashboardStatCardClass,
-    dashboardTableCardUi,
-    dashboardToolbarUi,
-} from '~/utils/dashboard-ui';
+import { dashboardIntroClass, dashboardTableCardUi, dashboardToolbarUi } from '~/utils/dashboard-ui';
 import { CrawledHtmlDownloader } from '~/utils/download/CrawledHtmlDownloader';
 import { CrawledHtmlExporter } from '~/utils/download/CrawledHtmlExporter';
 import { CrawledMarkdownExporter, type CrawledMarkdownExportMode } from '~/utils/download/CrawledMarkdownExporter';
@@ -89,6 +84,10 @@ const columnVisibility = useLocalStorage<ColumnVisibilityState>(
     createColumnVisibilityState(tableColumns)
 );
 const visibleColumns = computed(() => getVisibleTableColumns(tableColumns, columnVisibility.value));
+const crawledTableCardUi = {
+    ...dashboardTableCardUi,
+    body: 'min-h-0 flex-1 overflow-auto p-0 sm:p-0',
+};
 
 const htmlStatusOptions = [
     { label: '全部正文', value: ALL_FILTER_VALUE },
@@ -148,10 +147,8 @@ const selectedAccountLabel = computed(() => {
     if (selectedFakeid.value === ALL_ACCOUNTS_VALUE) return '全部公众号';
     return accounts.value.find(account => account.fakeid === selectedFakeid.value)?.nickname || '当前公众号';
 });
-const currentPageCachedCount = computed(() => articles.value.filter(article => article.has_html).length);
-const currentPageAnalyzedCount = computed(() => articles.value.filter(article => article.has_analysis).length);
 
-async function loadAccounts() {
+async function loadAccounts () {
     accountsLoading.value = true;
     try {
         const res = await fetchServerArticleAccounts();
@@ -173,7 +170,7 @@ async function loadAccounts() {
     }
 }
 
-async function loadArticles() {
+async function loadArticles () {
     loading.value = true;
     try {
         const offset = (page.value - 1) * pageSize;
@@ -193,12 +190,12 @@ async function loadArticles() {
     }
 }
 
-function formatTime(ts: number): string {
+function formatTime (ts: number): string {
     if (!ts) return '-';
     return new Date(ts * 1000).toLocaleString('zh-CN');
 }
 
-async function previewArticle(row: ServerArticleRow) {
+async function previewArticle (row: ServerArticleRow) {
     previewTitle.value = row.title;
     previewHtml.value = '';
     previewOpen.value = true;
@@ -217,7 +214,7 @@ async function previewArticle(row: ServerArticleRow) {
     }
 }
 
-function normalizeRawWechatHtmlForPreview(html: string) {
+function normalizeRawWechatHtmlForPreview (html: string) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
     doc.querySelector('#js_content')?.removeAttribute('style');
@@ -225,7 +222,7 @@ function normalizeRawWechatHtmlForPreview(html: string) {
     return doc.documentElement.outerHTML;
 }
 
-async function viewAnalysis(row: ServerArticleRow) {
+async function viewAnalysis (row: ServerArticleRow) {
     analysisTitle.value = row.title;
     analysisUrl.value = row.link;
     analysisResults.value = [];
@@ -240,7 +237,7 @@ async function viewAnalysis(row: ServerArticleRow) {
     }
 }
 
-async function runAnalysis(force = false) {
+async function runAnalysis (force = false) {
     if (!analysisUrl.value) return;
     analysisTriggering.value = true;
     try {
@@ -255,12 +252,12 @@ async function runAnalysis(force = false) {
     }
 }
 
-function buildDeleteConfirmMessage(count: number, title?: string) {
+function buildDeleteConfirmMessage (count: number, title?: string) {
     const target = count === 1 && title ? `《${title}》` : `已选中的 ${count} 篇文章`;
     return `确定删除${target}吗？\n这会同时删除文章记录、HTML 正文缓存和 AI 分析结果。`;
 }
 
-async function reloadAfterDelete() {
+async function reloadAfterDelete () {
     selectedArticles.value = [];
     await loadAccounts();
     await loadArticles();
@@ -270,7 +267,7 @@ async function reloadAfterDelete() {
     }
 }
 
-async function deleteArticle(row: ServerArticleRow) {
+async function deleteArticle (row: ServerArticleRow) {
     if (bulkDeleting.value || deletingLinks.value.includes(row.link)) return;
     if (!confirm(buildDeleteConfirmMessage(1, row.title))) return;
 
@@ -288,7 +285,7 @@ async function deleteArticle(row: ServerArticleRow) {
     }
 }
 
-async function deleteSelectedArticles() {
+async function deleteSelectedArticles () {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要删除的文章');
         return;
@@ -310,18 +307,18 @@ async function deleteSelectedArticles() {
     }
 }
 
-function isArticleHtmlDownloading(link: string) {
+function isArticleHtmlDownloading (link: string) {
     return htmlDownloadingLinks.value.includes(link);
 }
 
-function markArticleHtmlDownloaded(link: string) {
+function markArticleHtmlDownloaded (link: string) {
     articles.value = articles.value.map(article => (article.link === link ? { ...article, has_html: 1 } : article));
     selectedArticles.value = selectedArticles.value.map(article =>
         article.link === link ? { ...article, has_html: 1 } : article
     );
 }
 
-async function downloadMissingHtml(targetArticles: ServerArticleRow[]) {
+async function downloadMissingHtml (targetArticles: ServerArticleRow[]) {
     if (htmlDownloading.value) {
         toast.info('提示', '已有正文 HTML 下载任务正在运行');
         return;
@@ -378,7 +375,7 @@ async function downloadMissingHtml(targetArticles: ServerArticleRow[]) {
     }
 }
 
-async function downloadSelectedMissingHtml() {
+async function downloadSelectedMissingHtml () {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要下载正文 HTML 的文章');
         return;
@@ -387,7 +384,7 @@ async function downloadSelectedMissingHtml() {
     await downloadMissingHtml(selectedArticles.value);
 }
 
-async function exportSelectedMarkdown(mode: CrawledMarkdownExportMode) {
+async function exportSelectedMarkdown (mode: CrawledMarkdownExportMode) {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要导出的文章');
         return;
@@ -448,7 +445,7 @@ async function exportSelectedMarkdown(mode: CrawledMarkdownExportMode) {
     }
 }
 
-async function exportSelectedHtml() {
+async function exportSelectedHtml () {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要导出的文章');
         return;
@@ -493,7 +490,7 @@ async function exportSelectedHtml() {
     }
 }
 
-async function exportSelectedPdf() {
+async function exportSelectedPdf () {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要导出的文章');
         return;
@@ -544,7 +541,7 @@ const analysisLabels: Record<string, string> = {
     style: '风格',
 };
 
-function resetArticleList() {
+function resetArticleList () {
     selectedArticles.value = [];
     if (page.value === 1) {
         loadArticles();
@@ -570,163 +567,58 @@ onMounted(() => {
 <template>
     <div>
         <div class="flex min-h-0 flex-1 flex-col gap-4">
-            <section :class="dashboardIntroClass">
-                <p class="max-w-3xl text-sm text-muted">
-                    从本地 SQLite 目录筛选文章，批量补齐正文 HTML、导出 Markdown / HTML / PDF，并查看 AI 分析结果。
-                </p>
-                <div class="flex flex-wrap gap-2 lg:justify-end">
-                    <UBadge color="neutral" variant="soft">公众号: {{ selectedAccountLabel }}</UBadge>
-                    <UBadge color="neutral" variant="soft">已选 {{ selectedArticles.length }} 篇</UBadge>
-                    <UBadge color="primary" variant="subtle">当前结果 {{ total }} 篇</UBadge>
-                </div>
-            </section>
-
-            <section class="grid gap-3 md:grid-cols-3">
-                <div :class="dashboardStatCardClass">
-                    <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Cached HTML</p>
-                    <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">
-                        {{ currentPageCachedCount }}
-                    </p>
-                    <p class="mt-1 text-xs text-muted">当前页正文缓存</p>
-                </div>
-                <div :class="dashboardStatCardClass">
-                    <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Analyzed</p>
-                    <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">
-                        {{ currentPageAnalyzedCount }}
-                    </p>
-                    <p class="mt-1 text-xs text-muted">当前页 AI 分析</p>
-                </div>
-                <div :class="dashboardStatCardClass">
-                    <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Missing HTML</p>
-                    <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">
-                        {{ selectedContentNotDownloadedCount }}
-                    </p>
-                    <p class="mt-1 text-xs text-muted">已选文章缺失正文</p>
-                </div>
-            </section>
-
             <UDashboardToolbar :ui="dashboardToolbarUi">
                 <template #left>
-                    <USelectMenu
-                        v-model="selectedFakeid"
-                        :items="accountOptions"
-                        value-key="value"
-                        label-key="label"
-                        :search-input="false"
-                        placeholder="全部公众号"
-                        class="w-full sm:w-56"
-                        size="sm"
-                        :loading="accountsLoading"
-                    />
-                    <USelectMenu
-                        v-model="selectedHtmlStatus"
-                        :items="htmlStatusOptions"
-                        value-key="value"
-                        label-key="label"
-                        :search-input="false"
-                        class="w-full sm:w-36"
-                        size="sm"
-                    />
-                    <USelectMenu
-                        v-model="selectedAnalysisStatus"
-                        :items="analysisStatusOptions"
-                        value-key="value"
-                        label-key="label"
-                        :search-input="false"
-                        class="w-full sm:w-36"
-                        size="sm"
-                    />
+                    <USelectMenu v-model="selectedFakeid" :items="accountOptions" value-key="value" label-key="label"
+                        :search-input="false" placeholder="全部公众号" class="w-full sm:w-56" size="sm"
+                        :loading="accountsLoading" />
+                    <USelectMenu v-model="selectedHtmlStatus" :items="htmlStatusOptions" value-key="value"
+                        label-key="label" :search-input="false" class="w-full sm:w-36" size="sm" />
+                    <USelectMenu v-model="selectedAnalysisStatus" :items="analysisStatusOptions" value-key="value"
+                        label-key="label" :search-input="false" class="w-full sm:w-36" size="sm" />
                 </template>
 
                 <template #right>
                     <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
-                    <UButton
-                        v-if="selectedMissingHtmlArticles.length > 0"
-                        color="primary"
-                        variant="soft"
-                        size="sm"
-                        icon="i-lucide-download"
-                        :disabled="loading || markdownExporting"
-                        :loading="htmlDownloading"
-                        @click="downloadSelectedMissingHtml"
-                    >
+                    <UButton v-if="selectedMissingHtmlArticles.length > 0" color="primary" variant="soft" size="sm"
+                        icon="i-lucide-download" :disabled="loading || markdownExporting" :loading="htmlDownloading"
+                        @click="downloadSelectedMissingHtml">
                         {{ htmlDownloadLabel }}
                     </UButton>
-                    <ButtonGroup
-                        :items="[
-                            { label: 'HTML', event: 'export-html' },
-                            { label: 'PDF', event: 'export-pdf' },
-                            { label: 'Markdown', event: 'export-markdown' },
-                            { label: 'Markdown + 图片资源', event: 'export-markdown-local' },
-                        ]"
-                        @export-html="exportSelectedHtml"
-                        @export-pdf="exportSelectedPdf"
+                    <ButtonGroup :items="[
+                        { label: 'HTML', event: 'export-html' },
+                        { label: 'PDF', event: 'export-pdf' },
+                        { label: 'Markdown', event: 'export-markdown' },
+                        { label: 'Markdown + 图片资源', event: 'export-markdown-local' },
+                    ]" @export-html="exportSelectedHtml" @export-pdf="exportSelectedPdf"
                         @export-markdown="exportSelectedMarkdown('remote')"
-                        @export-markdown-local="exportSelectedMarkdown('local')"
-                    >
-                        <UButton
-                            color="neutral"
-                            variant="solid"
-                            size="sm"
-                            icon="i-lucide-download"
+                        @export-markdown-local="exportSelectedMarkdown('local')">
+                        <UButton color="neutral" variant="solid" size="sm" icon="i-lucide-download"
                             :disabled="selectedArticles.length === 0 || loading || htmlDownloading"
-                            :loading="markdownExporting"
-                            :label="markdownExportLabel"
-                            trailing-icon="i-heroicons-chevron-down-20-solid"
-                        />
+                            :loading="markdownExporting" :label="markdownExportLabel"
+                            trailing-icon="i-heroicons-chevron-down-20-solid" />
                     </ButtonGroup>
-                    <UButton
-                        color="error"
-                        variant="soft"
-                        size="sm"
-                        icon="i-lucide-trash-2"
-                        :disabled="selectedArticles.length === 0 || loading || htmlDownloading"
-                        :loading="bulkDeleting"
-                        @click="deleteSelectedArticles"
-                    >
+                    <UButton color="error" variant="soft" size="sm" icon="i-lucide-trash-2"
+                        :disabled="selectedArticles.length === 0 || loading || htmlDownloading" :loading="bulkDeleting"
+                        @click="deleteSelectedArticles">
                         删除所选
                     </UButton>
-                    <UButton
-                        icon="i-lucide-refresh-cw"
-                        size="sm"
-                        color="neutral"
-                        variant="ghost"
-                        :loading="loading"
-                        @click="loadArticles"
-                    >
+                    <UButton icon="i-lucide-refresh-cw" size="sm" color="neutral" variant="ghost" :loading="loading"
+                        @click="loadArticles">
                         刷新
                     </UButton>
                 </template>
             </UDashboardToolbar>
 
-            <UCard variant="outline" :ui="dashboardTableCardUi">
-                <template #header>
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-                                Article Inventory
-                            </p>
-                            <h3 class="mt-1 text-base font-semibold text-highlighted">同步文章列表</h3>
-                        </div>
-                        <span class="text-sm text-muted">共 {{ total }} 篇</span>
-                    </div>
-                </template>
-
+            <UCard variant="outline" :ui="crawledTableCardUi">
                 <div class="min-h-0 flex-1 overflow-auto">
-                    <UTable
-                        v-model="selectedArticles"
-                        by="link"
-                        :columns="visibleColumns"
-                        :rows="articles"
-                        :loading="loading"
-                        :empty-state="{ icon: 'i-lucide:file-text', label: '暂无已同步文章目录' }"
-                        sticky
-                    >
+                    <UTable v-model="selectedArticles" by="link" :columns="visibleColumns" :rows="articles"
+                        :loading="loading" :empty-state="{ icon: 'i-lucide:file-text', label: '暂无已同步文章目录' }" sticky>
                         <template #title-data="{ row }">
                             <div class="max-w-md">
                                 <span class="line-clamp-1 font-medium text-highlighted" :title="row.title">{{
                                     row.title
-                                }}</span>
+                                    }}</span>
                                 <p v-if="row.digest" class="mt-0.5 line-clamp-1 text-xs text-muted">{{ row.digest }}</p>
                             </div>
                         </template>
@@ -737,69 +629,41 @@ onMounted(() => {
 
                         <template #has_html-data="{ row }">
                             <div class="flex items-center gap-2">
-                                <UBadge :color="row.has_html ? 'success' : 'neutral'" variant="subtle" size="xs">
+                                <UBadge :color="row.has_html ? 'success' : 'neutral'" variant="subtle" size="md">
                                     {{ row.has_html ? '已缓存' : '未缓存' }}
                                 </UBadge>
-                                <UButton
-                                    v-if="!row.has_html"
-                                    size="2xs"
-                                    variant="ghost"
-                                    icon="i-lucide-download"
+                                <UButton v-if="!row.has_html" size="2xs" variant="ghost" icon="i-lucide-download"
                                     :loading="isArticleHtmlDownloading(row.link)"
                                     :disabled="htmlDownloading && !isArticleHtmlDownloading(row.link)"
-                                    @click="downloadMissingHtml([row])"
-                                >
+                                    @click="downloadMissingHtml([row])">
                                     下载正文 HTML
                                 </UButton>
                             </div>
                         </template>
 
                         <template #has_analysis-data="{ row }">
-                            <UBadge :color="row.has_analysis ? 'primary' : 'neutral'" variant="subtle" size="xs">
+                            <UBadge :color="row.has_analysis ? 'primary' : 'neutral'" variant="subtle" size="md">
                                 {{ row.has_analysis ? '已分析' : '未分析' }}
                             </UBadge>
                         </template>
 
                         <template #actions-data="{ row }">
                             <div class="flex items-center gap-1">
-                                <UButton
-                                    v-if="row.has_html"
-                                    size="xs"
-                                    variant="ghost"
-                                    color="neutral"
-                                    icon="i-lucide-eye"
-                                    @click="previewArticle(row)"
-                                >
+                                <UButton v-if="row.has_html" size="xs" variant="ghost" color="neutral"
+                                    icon="i-lucide-eye" @click="previewArticle(row)">
                                     预览
                                 </UButton>
-                                <UButton
-                                    size="xs"
-                                    variant="ghost"
-                                    color="primary"
-                                    icon="i-lucide-brain"
-                                    @click="viewAnalysis(row)"
-                                >
+                                <UButton size="xs" variant="ghost" color="primary" icon="i-lucide-brain"
+                                    @click="viewAnalysis(row)">
                                     分析
                                 </UButton>
-                                <UButton
-                                    size="xs"
-                                    variant="ghost"
-                                    color="neutral"
-                                    icon="i-lucide-external-link"
-                                    :to="row.link"
-                                    target="_blank"
-                                >
+                                <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-external-link"
+                                    :to="row.link" target="_blank">
                                     原文
                                 </UButton>
-                                <UButton
-                                    size="xs"
-                                    variant="ghost"
-                                    color="error"
-                                    icon="i-lucide-trash-2"
+                                <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2"
                                     :loading="deletingLinks.includes(row.link)"
-                                    :disabled="bulkDeleting || htmlDownloading"
-                                    @click="deleteArticle(row)"
-                                >
+                                    :disabled="bulkDeleting || htmlDownloading" @click="deleteArticle(row)">
                                     删除
                                 </UButton>
                             </div>
@@ -813,13 +677,8 @@ onMounted(() => {
                             上一页
                         </UButton>
                         <span class="text-sm text-muted">{{ page }} / {{ totalPages }}</span>
-                        <UButton
-                            size="xs"
-                            color="neutral"
-                            variant="ghost"
-                            :disabled="page >= totalPages"
-                            @click="page++"
-                        >
+                        <UButton size="xs" color="neutral" variant="ghost" :disabled="page >= totalPages"
+                            @click="page++">
                             下一页
                         </UButton>
                     </div>
@@ -834,13 +693,8 @@ onMounted(() => {
                     <template #header>
                         <div class="flex items-center justify-between">
                             <h3 class="line-clamp-1 text-base font-semibold text-highlighted">{{ previewTitle }}</h3>
-                            <UButton
-                                icon="i-lucide:x"
-                                size="xs"
-                                color="neutral"
-                                variant="ghost"
-                                @click="previewOpen = false"
-                            />
+                            <UButton icon="i-lucide:x" size="xs" color="neutral" variant="ghost"
+                                @click="previewOpen = false" />
                         </div>
                     </template>
 
@@ -862,22 +716,12 @@ onMounted(() => {
                                 AI 分析 - {{ analysisTitle }}
                             </h3>
                             <div class="flex items-center gap-2">
-                                <UButton
-                                    size="xs"
-                                    color="success"
-                                    :loading="analysisTriggering"
-                                    :disabled="analysisLoading"
-                                    @click="runAnalysis(false)"
-                                >
+                                <UButton size="xs" color="success" :loading="analysisTriggering"
+                                    :disabled="analysisLoading" @click="runAnalysis(false)">
                                     {{ analysisResults.length > 0 ? '重新分析' : '开始分析' }}
                                 </UButton>
-                                <UButton
-                                    icon="i-lucide:x"
-                                    size="xs"
-                                    color="neutral"
-                                    variant="ghost"
-                                    @click="analysisOpen = false"
-                                />
+                                <UButton icon="i-lucide:x" size="xs" color="neutral" variant="ghost"
+                                    @click="analysisOpen = false" />
                             </div>
                         </div>
                     </template>
@@ -892,28 +736,20 @@ onMounted(() => {
                     </div>
 
                     <div v-else class="space-y-4">
-                        <div
-                            v-for="item in analysisResults"
-                            :key="item.type"
-                            class="space-y-2 rounded-xl border border-muted p-3"
-                        >
+                        <div v-for="item in analysisResults" :key="item.type"
+                            class="space-y-2 rounded-xl border border-muted p-3">
                             <div class="flex items-center gap-2">
                                 <UBadge color="primary" variant="subtle">{{
                                     analysisLabels[item.type] || item.type
-                                }}</UBadge>
+                                    }}</UBadge>
                                 <span v-if="item.model" class="text-xs text-muted">{{ item.model }}</span>
                             </div>
 
                             <div v-if="item.type === 'summary'" class="space-y-2">
                                 <p class="text-sm text-toned">{{ (item.result as any).summary }}</p>
                                 <div v-if="(item.result as any).keywords" class="flex flex-wrap gap-1">
-                                    <UBadge
-                                        v-for="kw in (item.result as any).keywords"
-                                        :key="kw"
-                                        variant="subtle"
-                                        color="neutral"
-                                        size="xs"
-                                    >
+                                    <UBadge v-for="kw in (item.result as any).keywords" :key="kw" variant="subtle"
+                                        color="neutral" size="xs">
                                         {{ kw }}
                                     </UBadge>
                                 </div>
@@ -925,13 +761,8 @@ onMounted(() => {
                                     {{ (item.result as any).topic }}
                                 </p>
                                 <div v-if="(item.result as any).tags" class="flex flex-wrap gap-1">
-                                    <UBadge
-                                        v-for="tag in (item.result as any).tags"
-                                        :key="tag"
-                                        variant="subtle"
-                                        color="secondary"
-                                        size="xs"
-                                    >
+                                    <UBadge v-for="tag in (item.result as any).tags" :key="tag" variant="subtle"
+                                        color="secondary" size="xs">
                                         {{ tag }}
                                     </UBadge>
                                 </div>
@@ -939,17 +770,9 @@ onMounted(() => {
 
                             <div v-else-if="item.type === 'style'" class="space-y-2">
                                 <div class="flex items-center gap-3 text-sm text-toned">
-                                    <span
-                                        >风格: <strong>{{ (item.result as any).style }}</strong></span
-                                    >
-                                    <span
-                                        >可读性: <strong>{{ (item.result as any).readability }}</strong
-                                        >/10</span
-                                    >
-                                    <span
-                                        >质量: <strong>{{ (item.result as any).quality }}</strong
-                                        >/10</span
-                                    >
+                                    <span>风格: <strong>{{ (item.result as any).style }}</strong></span>
+                                    <span>可读性: <strong>{{ (item.result as any).readability }}</strong>/10</span>
+                                    <span>质量: <strong>{{ (item.result as any).quality }}</strong>/10</span>
                                 </div>
                                 <p v-if="(item.result as any).analysis" class="text-sm text-toned">
                                     {{ (item.result as any).analysis }}
@@ -958,9 +781,8 @@ onMounted(() => {
 
                             <div v-else>
                                 <pre
-                                    class="overflow-auto whitespace-pre-wrap rounded-lg bg-elevated p-3 text-xs text-toned"
-                                    >{{ JSON.stringify(item.result, null, 2) }}</pre
-                                >
+                                    class="overflow-auto whitespace-pre-wrap rounded-lg bg-elevated p-3 text-xs text-toned">{{
+                                        JSON.stringify(item.result, null, 2) }}</pre>
                             </div>
                         </div>
                     </div>

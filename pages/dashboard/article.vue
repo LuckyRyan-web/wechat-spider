@@ -3,18 +3,16 @@ import type { PreviewArticle } from '#components';
 import { type ArticleDownloadRow, mapServerArticleRowToDownloadRow } from '#shared/utils/article-download-rows';
 import { buildHtmlDownloadLabel, getArticlesMissingHtml } from '#shared/utils/crawled-article-download';
 import { formatTimeStamp } from '#shared/utils/helpers';
-import { validateHTMLContent } from '#shared/utils/html';
 import { buildServerArticleRow } from '#shared/utils/server-articles';
 import {
     fetchServerArticleAccounts,
-    fetchServerArticleHtml,
     fetchServerArticles,
     type ServerArticleAccountRow,
     saveServerArticles,
 } from '~/apis/server';
 import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
-import { isDev, websiteName } from '~/config';
+import { websiteName } from '~/config';
 import type { Preferences } from '~/types/preferences';
 import { CrawledHtmlDownloader } from '~/utils/download/CrawledHtmlDownloader';
 import { CrawledHtmlExporter } from '~/utils/download/CrawledHtmlExporter';
@@ -71,7 +69,7 @@ const hideDeleted = computed(() => (preferences.value as unknown as Preferences)
 
 const previewArticleRef = ref<typeof PreviewArticle | null>(null);
 
-function preview(article: Article) {
+function preview (article: Article) {
     previewArticleRef.value!.open(article);
 }
 
@@ -84,23 +82,20 @@ const selectedAccount = ref<ServerArticleAccountRow | undefined>();
 
 watch(selectedAccount, newVal => {
     if (newVal) {
-        switchTableData(newVal.fakeid).catch(() => {});
+        switchTableData(newVal.fakeid).catch(() => { });
     } else {
         globalRowData.value = [];
         selectedArticles.value = [];
     }
 });
 
-async function loadAccounts() {
+async function loadAccounts () {
     accountsLoading.value = true;
     try {
         const response = await fetchServerArticleAccounts();
         accounts.value = response.accounts;
 
-        if (
-            !selectedAccount.value ||
-            !accounts.value.some(account => account.fakeid === selectedAccount.value?.fakeid)
-        ) {
+        if (!selectedAccount.value || !accounts.value.some(account => account.fakeid === selectedAccount.value?.fakeid)) {
             selectedAccount.value = accounts.value[0];
         }
 
@@ -113,7 +108,7 @@ async function loadAccounts() {
     }
 }
 
-async function fetchAllServerArticles(fakeid: string) {
+async function fetchAllServerArticles (fakeid: string) {
     const rows = [];
     const pageSize = 200;
     let offset = 0;
@@ -132,7 +127,7 @@ async function fetchAllServerArticles(fakeid: string) {
     return rows;
 }
 
-async function switchTableData(fakeid: string) {
+async function switchTableData (fakeid: string) {
     loading.value = true;
     try {
         const rows = await fetchAllServerArticles(fakeid);
@@ -144,7 +139,7 @@ async function switchTableData(fakeid: string) {
     }
 }
 
-function updateRow(article: Article) {
+function updateRow (article: Article) {
     const current = globalRowData.value.find(item => item.link === article.link);
     if (current) {
         Object.assign(current, article);
@@ -152,7 +147,7 @@ function updateRow(article: Article) {
     }
 }
 
-async function persistArticleState(article: Article) {
+async function persistArticleState (article: Article) {
     try {
         await saveServerArticles([buildServerArticleRow(article.fakeid, article, article)]);
     } catch (error) {
@@ -167,7 +162,7 @@ onMounted(() => {
 });
 
 const selectedArticles = ref<Article[]>([]);
-function reconcileSelectedArticles() {
+function reconcileSelectedArticles () {
     const selectedLinks = new Set(selectedArticles.value.map(article => article.link));
     selectedArticles.value = globalRowData.value.filter(article => selectedLinks.has(article.link));
 }
@@ -177,11 +172,7 @@ const selectedArticleUrls = computed(() => {
 const contentNotDownloadedCount = computed(() => {
     return selectedArticles.value.filter(article => !article.contentDownload).length;
 });
-const selectedAccountLabel = computed(() => selectedAccount.value?.nickname || '未选择公众号');
 const currentPageCachedCount = computed(() => globalRowData.value.filter(article => article.contentDownload).length);
-const currentPageMetadataCount = computed(
-    () => globalRowData.value.filter(article => typeof article.readNum === 'number').length
-);
 
 const htmlDownloading = ref(false);
 const htmlDownloadCompleted = ref(0);
@@ -199,7 +190,7 @@ const {
     download,
     stop: stopLegacyDownload,
 } = useDownloader({
-    onContent(url: string) {
+    onContent (url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.contentDownload = true;
@@ -211,7 +202,7 @@ const {
             console.warn(`${url} not found in table data when update contentDownload`);
         }
     },
-    onStatusChange(url: string, status: string) {
+    onStatusChange (url: string, status: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article._status = status;
@@ -219,7 +210,7 @@ const {
             void persistArticleState(article);
         }
     },
-    onDelete(url: string) {
+    onDelete (url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.is_deleted = true;
@@ -228,7 +219,7 @@ const {
             void persistArticleState(article);
         }
     },
-    onMetadata(url: string, metadata: DownloadMetadata) {
+    onMetadata (url: string, metadata: DownloadMetadata) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.readNum = metadata.readNum;
@@ -250,7 +241,7 @@ const {
             console.warn(`${url} not found in table data when update metadata`);
         }
     },
-    onComment(url: string) {
+    onComment (url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.commentDownload = true;
@@ -262,7 +253,7 @@ const {
     },
 });
 
-async function downloadMissingHtml(targetArticles: Article[]) {
+async function downloadMissingHtml (targetArticles: Article[]) {
     if (htmlDownloading.value) {
         toast.info('提示', '已有 HTML 下载任务正在运行');
         return;
@@ -327,15 +318,15 @@ async function downloadMissingHtml(targetArticles: Article[]) {
     }
 }
 
-async function downloadSelectedMetadata() {
+async function downloadSelectedMetadata () {
     await download('metadata', selectedArticleUrls.value);
 }
 
-async function downloadSelectedComment() {
+async function downloadSelectedComment () {
     await download('comment', selectedArticleUrls.value);
 }
 
-function stopAnyDownload() {
+function stopAnyDownload () {
     htmlDownloader?.stop();
     stopLegacyDownload();
 }
@@ -362,7 +353,7 @@ const exportTotalCount = computed(() =>
     serverExporting.value ? serverExportTotal.value : legacyExportTotalCount.value
 );
 
-async function exportSelectedLegacy(type: 'excel' | 'json' | 'text' | 'word') {
+async function exportSelectedLegacy (type: 'excel' | 'json' | 'text' | 'word') {
     const exportPreferences = (preferences.value as unknown as Preferences).exportConfig;
     const requiresContent =
         type === 'text' ||
@@ -378,7 +369,7 @@ async function exportSelectedLegacy(type: 'excel' | 'json' | 'text' | 'word') {
     await legacyExportFile(type, selectedArticleUrls.value, requiresContent ? contentNotDownloadedCount.value : 0);
 }
 
-async function exportSelectedHtml() {
+async function exportSelectedHtml () {
     if (contentNotDownloadedCount.value > 0) {
         toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
         return;
@@ -414,7 +405,7 @@ async function exportSelectedHtml() {
     }
 }
 
-async function exportSelectedMarkdown() {
+async function exportSelectedMarkdown () {
     if (contentNotDownloadedCount.value > 0) {
         toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
         return;
@@ -450,7 +441,7 @@ async function exportSelectedMarkdown() {
     }
 }
 
-async function exportSelectedPdf() {
+async function exportSelectedPdf () {
     if (contentNotDownloadedCount.value > 0) {
         toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
         return;
@@ -486,15 +477,8 @@ async function exportSelectedPdf() {
     }
 }
 
-async function debug() {
-    const cache = await fetchServerArticleHtml('https://mp.weixin.qq.com/s/0IEaqpJIBGykHFKqj-7xqw');
-    console.log(cache);
-    const result = validateHTMLContent(cache.html);
-    console.log(result);
-}
-
 const copied = ref(false);
-function copyWechatLink() {
+function copyWechatLink () {
     const link = `https://mp.weixin.qq.com/mp/profile_ext?action=home&__biz=${selectedAccount.value?.fakeid}&scene=124#wechat_redirect`;
     navigator.clipboard.writeText(link);
 
@@ -511,48 +495,17 @@ function copyWechatLink() {
             <h1>文章下载</h1>
         </Teleport>
 
-        <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 py-4 sm:px-6 sm:py-6">
-            <div class="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-                <p class="max-w-3xl text-sm leading-6 text-muted">
-                    选择公众号后查看本地目录文章，补齐正文 HTML、抓取元数据，并导出为多种格式。
-                </p>
-
-                <div class="flex flex-wrap gap-2 xl:justify-end">
-                    <UBadge color="neutral" variant="subtle">当前公众号: {{ selectedAccountLabel }}</UBadge>
-                    <UBadge color="neutral" variant="subtle">已选: {{ selectedArticles.length }} 篇</UBadge>
-                    <UBadge color="primary" variant="soft">当前页: {{ globalRowData.length }} 篇</UBadge>
-                </div>
-            </div>
-
-            <UDashboardToolbar
-                :ui="{
-                    root: 'min-h-0 flex-wrap items-start justify-between gap-3 overflow-visible rounded-lg border border-default bg-elevated/30 px-4 py-3',
-                    left: 'min-w-0 flex-1 flex-wrap items-center gap-3',
-                    right: 'flex-wrap items-center justify-end gap-2',
-                }"
-            >
-                <template #left>
-                    <USelectMenu
-                        v-model="selectedAccount"
-                        size="sm"
-                        color="neutral"
-                        variant="outline"
-                        :search-input="{ placeholder: '筛选公众号...' }"
-                        :items="accounts"
-                        label-key="nickname"
-                        placeholder="请选择公众号"
-                        class="w-full sm:max-w-80"
-                        :loading="accountsLoading"
-                    >
+        <div class="flex min-h-0 flex-1 flex-col overflow-auto px-4 pt-2 pb-4 sm:px-6 sm:pt-3 sm:pb-6">
+            <div class="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
+                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    <USelectMenu v-model="selectedAccount" size="sm" color="neutral" variant="outline"
+                        :search-input="{ placeholder: '筛选公众号...' }" :items="accounts" label-key="nickname"
+                        placeholder="请选择公众号" class="w-full sm:max-w-80" :loading="accountsLoading">
                         <template #default>
-                            <UAvatar
-                                v-if="selectedAccount?.round_head_img"
-                                :src="selectedAccount.round_head_img"
-                                size="2xs"
-                            />
-                            <span v-if="selectedAccount" class="max-w-30 line-clamp-1">{{
-                                selectedAccount.nickname
-                            }}</span>
+                            <UAvatar v-if="selectedAccount?.round_head_img" :src="selectedAccount.round_head_img"
+                                size="2xs" />
+                            <span v-if="selectedAccount" class="max-w-30 line-clamp-1">{{ selectedAccount.nickname
+                                }}</span>
                             <span v-if="selectedAccount" class="shrink-0">({{ selectedAccount.article_count }}篇)</span>
                             <span v-else class="text-muted">请选择公众号</span>
                         </template>
@@ -568,268 +521,154 @@ function copyWechatLink() {
                             <span v-else>暂无已同步文章目录，请先同步公众号消息或添加单篇文章</span>
                         </template>
                     </USelectMenu>
-
-                    <UBadge color="neutral" variant="subtle">目录 {{ globalRowData.length }} 篇</UBadge>
+                    <UBadge color="neutral" variant="subtle">当前页 {{ globalRowData.length }} 篇</UBadge>
                     <UBadge color="neutral" variant="subtle">已缓存 {{ currentPageCachedCount }} 篇</UBadge>
-                </template>
+                    <UBadge color="neutral" variant="subtle">已选 {{ selectedArticles.length }} 篇</UBadge>
+                </div>
 
-                <template #right>
-                    <UButton
-                        v-if="htmlDownloading || legacyDownloadBtnLoading"
-                        color="error"
-                        variant="soft"
-                        size="sm"
-                        label="停止"
-                        @click="stopAnyDownload"
-                    />
-                    <ButtonGroup
-                        :items="[
-                            { label: '文章内容', event: 'download-article-html' },
-                            { label: '阅读量 (需要Credential)', event: 'download-article-metadata' },
-                            { label: '留言内容 (需要Credential)', event: 'download-article-comment' },
-                        ]"
-                        @download-article-html="download('html', selectedArticleUrls)"
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
+                    <UButton v-if="htmlDownloading || legacyDownloadBtnLoading" color="error" variant="soft" size="sm"
+                        label="停止" @click="stopAnyDownload" />
+                    <ButtonGroup :items="[
+                        { label: '文章内容', event: 'download-article-html' },
+                        { label: '阅读量 (需要Credential)', event: 'download-article-metadata' },
+                        { label: '留言内容 (需要Credential)', event: 'download-article-comment' },
+                    ]" @download-article-html="download('html', selectedArticleUrls)"
                         @download-article-metadata="downloadSelectedMetadata"
-                        @download-article-comment="downloadSelectedComment"
-                    >
-                        <UButton
-                            :loading="htmlDownloading || legacyDownloadBtnLoading"
-                            :disabled="!selectedAccount"
-                            color="primary"
-                            variant="soft"
-                            size="sm"
-                            :label="
-                                htmlDownloading
-                                    ? htmlDownloadLabel
-                                    : legacyDownloadBtnLoading
-                                      ? `抓取中 ${legacyDownloadCompletedCount}/${legacyDownloadTotalCount}`
-                                      : '抓取'
-                            "
-                            trailing-icon="i-heroicons-chevron-down-20-solid"
-                        />
+                        @download-article-comment="downloadSelectedComment">
+                        <UButton :loading="htmlDownloading || legacyDownloadBtnLoading" :disabled="!selectedAccount"
+                            color="primary" variant="soft" size="sm" :label="htmlDownloading
+                                ? htmlDownloadLabel
+                                : legacyDownloadBtnLoading
+                                    ? `抓取中 ${legacyDownloadCompletedCount}/${legacyDownloadTotalCount}`
+                                    : '抓取'
+                                " trailing-icon="i-heroicons-chevron-down-20-solid" />
                     </ButtonGroup>
-
-                    <ButtonGroup
-                        :items="[
-                            { label: 'Excel', event: 'export-article-excel' },
-                            { label: 'JSON', event: 'export-article-json' },
-                            { label: 'HTML', event: 'export-article-html' },
-                            { label: 'Txt', event: 'export-article-text' },
-                            { label: 'Markdown', event: 'export-article-markdown' },
-                            { label: 'Word (内测中)', event: 'export-article-word' },
-                            { label: 'PDF', event: 'export-article-pdf' },
-                        ]"
-                        @export-article-excel="exportSelectedLegacy('excel')"
-                        @export-article-json="exportSelectedLegacy('json')"
-                        @export-article-html="exportSelectedHtml"
+                    <ButtonGroup :items="[
+                        { label: 'Excel', event: 'export-article-excel' },
+                        { label: 'JSON', event: 'export-article-json' },
+                        { label: 'HTML', event: 'export-article-html' },
+                        { label: 'Txt', event: 'export-article-text' },
+                        { label: 'Markdown', event: 'export-article-markdown' },
+                        { label: 'Word (内测中)', event: 'export-article-word' },
+                        { label: 'PDF', event: 'export-article-pdf' },
+                    ]" @export-article-excel="exportSelectedLegacy('excel')"
+                        @export-article-json="exportSelectedLegacy('json')" @export-article-html="exportSelectedHtml"
                         @export-article-text="exportSelectedLegacy('text')"
                         @export-article-markdown="exportSelectedMarkdown"
-                        @export-article-word="exportSelectedLegacy('word')"
-                        @export-article-pdf="exportSelectedPdf"
-                    >
-                        <UButton
-                            :loading="exportBtnLoading"
-                            :disabled="!selectedAccount"
-                            color="neutral"
-                            variant="outline"
-                            size="sm"
-                            :label="
-                                exportBtnLoading ? `${exportPhase} ${exportCompletedCount}/${exportTotalCount}` : '导出'
-                            "
-                            trailing-icon="i-heroicons-chevron-down-20-solid"
-                        />
+                        @export-article-word="exportSelectedLegacy('word')" @export-article-pdf="exportSelectedPdf">
+                        <UButton :loading="exportBtnLoading" :disabled="!selectedAccount" color="neutral"
+                            variant="outline" size="sm" :label="exportBtnLoading ? `${exportPhase} ${exportCompletedCount}/${exportTotalCount}` : '导出'
+                                " trailing-icon="i-heroicons-chevron-down-20-solid" />
                     </ButtonGroup>
-
-                    <UButton
-                        :disabled="!selectedAccount"
-                        :icon="copied ? 'i-lucide:check' : 'i-heroicons-link-16-solid'"
-                        label="复制公众号链接"
-                        :color="copied ? 'success' : 'neutral'"
-                        variant="outline"
-                        size="sm"
-                        @click="copyWechatLink"
-                    />
-                    <UButton v-if="isDev" color="neutral" variant="ghost" size="sm" @click="debug">调试</UButton>
-                </template>
-            </UDashboardToolbar>
-
-            <div class="grid gap-4 xl:grid-cols-3">
-                <UCard variant="subtle" :ui="{ body: 'p-4' }">
-                    <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">HTML Cached</p>
-                    <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">
-                        {{ currentPageCachedCount }}
-                    </p>
-                    <p class="mt-1 text-sm leading-6 text-muted">当前页已缓存正文 HTML 的文章数量。</p>
-                </UCard>
-
-                <UCard variant="subtle" :ui="{ body: 'p-4' }">
-                    <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Metadata Ready</p>
-                    <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">
-                        {{ currentPageMetadataCount }}
-                    </p>
-                    <p class="mt-1 text-sm leading-6 text-muted">当前页已抓取阅读数据的文章数量。</p>
-                </UCard>
-
-                <UCard variant="subtle" :ui="{ body: 'p-4' }">
-                    <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Missing Content</p>
-                    <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted">
-                        {{ contentNotDownloadedCount }}
-                    </p>
-                    <p class="mt-1 text-sm leading-6 text-muted">当前选中但尚未抓取正文内容的文章数量。</p>
-                </UCard>
+                    <UButton :disabled="!selectedAccount"
+                        :icon="copied ? 'i-lucide:check' : 'i-heroicons-link-16-solid'" label="复制公众号链接"
+                        :color="copied ? 'success' : 'neutral'" variant="outline" size="sm" @click="copyWechatLink" />
+                </div>
             </div>
 
-            <UCard
-                variant="outline"
-                class="flex min-h-0 flex-1 flex-col overflow-hidden"
-                :ui="{
-                    header: 'px-4 py-4 sm:px-5',
-                    body: 'min-h-0 flex-1 overflow-hidden p-0',
-                }"
-            >
-                <template #header>
-                    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Inventory</p>
-                            <h2 class="mt-1 text-base font-semibold text-highlighted">文章目录</h2>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <UBadge color="neutral" variant="subtle">已选 {{ selectedArticles.length }} 篇</UBadge>
-                            <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
-                        </div>
+            <UTable v-model="selectedArticles" by="link" sticky :loading="loading" :columns="visibleColumns"
+                :rows="globalRowData" class="mt-4 shrink-0"
+                :empty-state="{ icon: 'i-lucide:file-text', label: '暂无文章数据' }">
+                <template #title-data="{ row }">
+                    <div class="min-w-[240px] max-w-[420px]">
+                        <p class="line-clamp-1 font-medium text-highlighted" :title="row.title">
+                            {{ row.title }}
+                        </p>
+                        <p v-if="row.digest" class="mt-1 line-clamp-2 text-xs text-muted">{{ row.digest }}</p>
                     </div>
                 </template>
 
-                <div class="min-h-0 flex-1 overflow-auto px-4 pb-4 sm:px-5 sm:pb-5">
-                    <UTable
-                        v-model="selectedArticles"
-                        by="link"
-                        sticky
-                        :loading="loading"
-                        :columns="visibleColumns"
-                        :rows="globalRowData"
-                        :empty-state="{ icon: 'i-lucide:file-text', label: '暂无文章数据' }"
-                    >
-                        <template #title-data="{ row }">
-                            <div class="min-w-[240px] max-w-[420px]">
-                                <p class="line-clamp-1 font-medium text-highlighted" :title="row.title">
-                                    {{ row.title }}
-                                </p>
-                                <p v-if="row.digest" class="mt-1 line-clamp-2 text-xs text-muted">{{ row.digest }}</p>
-                            </div>
-                        </template>
+                <template #cover-data="{ row }">
+                    <img v-if="row.cover" :src="row.cover" class="size-10 rounded-lg border border-default object-cover"
+                        alt="" />
+                    <span v-else class="text-xs text-muted">-</span>
+                </template>
 
-                        <template #cover-data="{ row }">
-                            <img
-                                v-if="row.cover"
-                                :src="row.cover"
-                                class="size-10 rounded-lg border border-default object-cover"
-                                alt=""
-                            />
-                            <span v-else class="text-xs text-muted">-</span>
-                        </template>
+                <template #digest-data="{ row }">
+                    <p class="max-w-[320px] line-clamp-2 text-sm text-toned">{{ row.digest || '-' }}</p>
+                </template>
 
-                        <template #digest-data="{ row }">
-                            <p class="max-w-[320px] line-clamp-2 text-sm text-toned">{{ row.digest || '-' }}</p>
-                        </template>
+                <template #update_time-data="{ row }">
+                    <span class="font-mono text-xs text-muted">{{ formatTimeStamp(row.update_time) }}</span>
+                </template>
 
-                        <template #update_time-data="{ row }">
-                            <span class="font-mono text-xs text-muted">{{ formatTimeStamp(row.update_time) }}</span>
-                        </template>
+                <template #author_name-data="{ row }">
+                    <span class="text-sm text-toned">{{ row.author_name || '-' }}</span>
+                </template>
 
-                        <template #author_name-data="{ row }">
-                            <span class="text-sm text-toned">{{ row.author_name || '-' }}</span>
-                        </template>
+                <template #readNum-data="{ row }">
+                    <span class="font-mono text-sm text-toned">{{ row.readNum ?? '-' }}</span>
+                </template>
 
-                        <template #readNum-data="{ row }">
-                            <span class="font-mono text-sm text-toned">{{ row.readNum ?? '-' }}</span>
-                        </template>
+                <template #oldLikeNum-data="{ row }">
+                    <span class="font-mono text-sm text-toned">{{ row.oldLikeNum ?? '-' }}</span>
+                </template>
 
-                        <template #oldLikeNum-data="{ row }">
-                            <span class="font-mono text-sm text-toned">{{ row.oldLikeNum ?? '-' }}</span>
-                        </template>
+                <template #shareNum-data="{ row }">
+                    <span class="font-mono text-sm text-toned">{{ row.shareNum ?? '-' }}</span>
+                </template>
 
-                        <template #shareNum-data="{ row }">
-                            <span class="font-mono text-sm text-toned">{{ row.shareNum ?? '-' }}</span>
-                        </template>
+                <template #likeNum-data="{ row }">
+                    <span class="font-mono text-sm text-toned">{{ row.likeNum ?? '-' }}</span>
+                </template>
 
-                        <template #likeNum-data="{ row }">
-                            <span class="font-mono text-sm text-toned">{{ row.likeNum ?? '-' }}</span>
-                        </template>
+                <template #commentNum-data="{ row }">
+                    <span class="font-mono text-sm text-toned">{{ row.commentNum ?? '-' }}</span>
+                </template>
 
-                        <template #commentNum-data="{ row }">
-                            <span class="font-mono text-sm text-toned">{{ row.commentNum ?? '-' }}</span>
-                        </template>
+                <template #contentDownload-data="{ row }">
+                    <UBadge :color="row.contentDownload ? 'success' : 'neutral'" variant="subtle">
+                        {{ row.contentDownload ? '已缓存' : '未缓存' }}
+                    </UBadge>
+                </template>
 
-                        <template #contentDownload-data="{ row }">
-                            <UBadge :color="row.contentDownload ? 'success' : 'neutral'" variant="subtle">
-                                {{ row.contentDownload ? '已缓存' : '未缓存' }}
-                            </UBadge>
-                        </template>
+                <template #commentDownload-data="{ row }">
+                    <UBadge :color="row.commentDownload ? 'info' : 'neutral'" variant="subtle">
+                        {{ row.commentDownload ? '已缓存' : '未缓存' }}
+                    </UBadge>
+                </template>
 
-                        <template #commentDownload-data="{ row }">
-                            <UBadge :color="row.commentDownload ? 'info' : 'neutral'" variant="subtle">
-                                {{ row.commentDownload ? '已缓存' : '未缓存' }}
-                            </UBadge>
-                        </template>
+                <template #is_deleted-data="{ row }">
+                    <UBadge :color="row.is_deleted ? 'error' : 'success'" variant="subtle">
+                        {{ row.is_deleted ? '已删除' : '正常' }}
+                    </UBadge>
+                </template>
 
-                        <template #is_deleted-data="{ row }">
-                            <UBadge :color="row.is_deleted ? 'error' : 'success'" variant="subtle">
-                                {{ row.is_deleted ? '已删除' : '正常' }}
-                            </UBadge>
-                        </template>
+                <template #_status-data="{ row }">
+                    <span class="text-sm text-toned">{{ row._status || '-' }}</span>
+                </template>
 
-                        <template #_status-data="{ row }">
-                            <span class="text-sm text-toned">{{ row._status || '-' }}</span>
-                        </template>
+                <template #appmsg_album_infos-data="{ row }">
+                    <p class="flex max-w-[220px] flex-wrap gap-1.5">
+                        <UBadge v-for="album in row.appmsg_album_infos" :key="album.id" color="info" variant="soft"
+                            size="sm" :label="`#${album.title}`" />
+                    </p>
+                </template>
 
-                        <template #appmsg_album_infos-data="{ row }">
-                            <p class="flex max-w-[220px] flex-wrap gap-1">
-                                <UBadge
-                                    v-for="album in row.appmsg_album_infos"
-                                    :key="album.id"
-                                    color="info"
-                                    variant="soft"
-                                    size="xs"
-                                    :label="`#${album.title}`"
-                                />
-                            </p>
-                        </template>
+                <template #link-data="{ row }">
+                    <span class="max-w-[260px] truncate font-mono text-xs text-muted">{{ row.link }}</span>
+                </template>
 
-                        <template #link-data="{ row }">
-                            <span class="max-w-[260px] truncate font-mono text-xs text-muted">{{ row.link }}</span>
-                        </template>
+                <template #aid-data="{ row }">
+                    <span class="font-mono text-xs text-muted">{{ row.aid }}</span>
+                </template>
 
-                        <template #aid-data="{ row }">
-                            <span class="font-mono text-xs text-muted">{{ row.aid }}</span>
-                        </template>
-
-                        <template #action-data="{ row }">
-                            <div class="flex items-center justify-center gap-1">
-                                <UTooltip text="访问原文" :content="{ side: 'top' }">
-                                    <UButton
-                                        icon="i-lucide:external-link"
-                                        color="neutral"
-                                        square
-                                        variant="ghost"
-                                        @click="window.open(row.link, '_blank')"
-                                    />
-                                </UTooltip>
-                                <UTooltip text="预览" :content="{ side: 'top' }">
-                                    <UButton
-                                        :disabled="!row.contentDownload || row.downloading"
-                                        icon="i-heroicons:fire-16-solid"
-                                        :color="row.contentDownload ? 'primary' : 'error'"
-                                        square
-                                        variant="ghost"
-                                        @click="preview(row)"
-                                    />
-                                </UTooltip>
-                            </div>
-                        </template>
-                    </UTable>
-                </div>
-            </UCard>
+                <template #action-data="{ row }">
+                    <div class="flex items-center justify-center gap-1">
+                        <UTooltip text="访问原文" :content="{ side: 'top' }">
+                            <UButton icon="i-lucide:external-link" color="neutral" square variant="ghost"
+                                @click="window.open(row.link, '_blank')" />
+                        </UTooltip>
+                        <UTooltip text="预览" :content="{ side: 'top' }">
+                            <UButton :disabled="!row.contentDownload || row.downloading"
+                                icon="i-heroicons:fire-16-solid" :color="row.contentDownload ? 'primary' : 'error'"
+                                square variant="ghost" @click="preview(row)" />
+                        </UTooltip>
+                    </div>
+                </template>
+            </UTable>
         </div>
 
         <PreviewArticle ref="previewArticleRef" />

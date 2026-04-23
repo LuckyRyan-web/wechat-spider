@@ -7,7 +7,7 @@
         <div :class="dashboardPageContentClass">
             <section :class="dashboardIntroClass">
                 <p class="max-w-3xl text-sm text-muted">
-                    公共 API 文档、密钥查询与在线调试入口，供第三方脚本或私有集成调用。
+                    公共 API 文档与密钥查询入口，供第三方脚本或私有集成调用。
                 </p>
                 <div class="flex flex-wrap gap-2 lg:justify-end">
                     <UBadge color="neutral" variant="soft">{{ apis.length }} 个接口</UBadge>
