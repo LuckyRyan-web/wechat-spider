@@ -1,7 +1,7 @@
 <template>
     <UDropdownMenu :items="items" :content="{ side: 'bottom', align: 'start' }">
         <slot>
-            <UButton color="white" label="导出" trailing-icon="i-heroicons-chevron-down-20-solid" />
+            <UButton color="white" size="sm" label="导出" trailing-icon="i-heroicons-chevron-down-20-solid" />
         </slot>
     </UDropdownMenu>
 </template>

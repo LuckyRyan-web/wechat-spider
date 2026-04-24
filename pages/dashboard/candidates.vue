@@ -201,8 +201,8 @@ onMounted(() => {
       <!-- Toolbar -->
       <div class="flex flex-wrap items-center gap-3">
         <USelect v-model="selectedFakeid" :items="accountOptions" value-key="value" label-key="label"
-          placeholder="全部公众号" class="min-w-40" />
-        <UBadge color="neutral" variant="subtle">共 {{ total }} 篇</UBadge>
+          placeholder="全部公众号" class="min-w-40" size="sm" />
+        <ToolbarStat>共 {{ total }} 篇</ToolbarStat>
 
         <div class="ml-auto flex flex-wrap items-center gap-1.5">
           <UButton color="primary" size="sm" :loading="collectLoading"
@@ -285,8 +285,8 @@ onMounted(() => {
         <UTextarea v-model="importUrls" :rows="8" placeholder="https://mp.weixin.qq.com/s/..." autoresize />
       </template>
       <template #footer>
-        <UButton color="neutral" variant="outline" label="取消" @click="importOpen = false" />
-        <UButton color="primary" label="导入" :loading="importLoading" @click="handleImport" />
+        <UButton color="neutral" variant="outline" size="sm" label="取消" @click="importOpen = false" />
+        <UButton color="primary" size="sm" label="导入" :loading="importLoading" @click="handleImport" />
       </template>
     </UModal>
   </div>

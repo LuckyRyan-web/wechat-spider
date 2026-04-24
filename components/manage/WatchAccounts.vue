@@ -377,9 +377,10 @@ onMounted(() => loadAccounts());
 
                     <template #footer>
                         <div class="flex justify-end gap-3">
-                            <UButton color="neutral" variant="soft" @click="addOpen = false">取消</UButton>
+                            <UButton color="neutral" variant="soft" size="sm" @click="addOpen = false">取消</UButton>
                             <UButton
                                 color="primary"
+                                size="sm"
                                 :loading="addLoading"
                                 :disabled="!selectedAddAccount || candidateLoading"
                                 @click="addAccount"
@@ -413,8 +414,8 @@ onMounted(() => loadAccounts());
 
                     <template #footer>
                         <div class="flex justify-end gap-3">
-                            <UButton color="neutral" variant="soft" @click="editOpen = false">取消</UButton>
-                            <UButton color="primary" :loading="saveLoading" @click="saveAccount">保存</UButton>
+                            <UButton color="neutral" variant="soft" size="sm" @click="editOpen = false">取消</UButton>
+                            <UButton color="primary" size="sm" :loading="saveLoading" @click="saveAccount">保存</UButton>
                         </div>
                     </template>
                 </UCard>

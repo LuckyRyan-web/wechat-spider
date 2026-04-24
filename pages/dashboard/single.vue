@@ -505,9 +505,9 @@ async function removeRows() {
                     <UInput v-model="inputUrl" placeholder="请输入公众号文章链接" class="w-full sm:min-w-96 sm:flex-1"
                         icon="i-lucide:link" size="sm" @keyup.enter="addArticle" />
                     <UButton color="primary" icon="i-lucide:plus" size="sm" @click="addArticle">添加</UButton>
-                    <UBadge color="neutral" variant="subtle">队列 {{ globalRowData.length }} 篇</UBadge>
-                    <UBadge color="neutral" variant="subtle">已缓存 {{ cachedArticleCount }} 篇</UBadge>
-                    <UBadge color="neutral" variant="subtle">已选 {{ selectedArticles.length }} 篇</UBadge>
+                    <ToolbarStat>队列 {{ globalRowData.length }} 篇</ToolbarStat>
+                    <ToolbarStat>已缓存 {{ cachedArticleCount }} 篇</ToolbarStat>
+                    <ToolbarStat>已选 {{ selectedArticles.length }} 篇</ToolbarStat>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-1.5">

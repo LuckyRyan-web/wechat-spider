@@ -548,9 +548,9 @@ onMounted(() => {
         <div class="flex min-h-0 flex-1 flex-col overflow-auto px-4 pt-2 pb-4 sm:px-6 sm:pt-3 sm:pb-6">
             <div class="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
                 <div class="flex flex-wrap items-center gap-1.5">
-                    <UBadge color="neutral" variant="subtle">账号 {{ globalRowData.length }}</UBadge>
-                    <UBadge color="neutral" variant="subtle">已选 {{ selectedAccounts.length }}</UBadge>
-                    <UBadge color="neutral" variant="subtle">已完成 {{ completedAccountCount }}</UBadge>
+                    <ToolbarStat>账号 {{ globalRowData.length }}</ToolbarStat>
+                    <ToolbarStat>已选 {{ selectedAccounts.length }}</ToolbarStat>
+                    <ToolbarStat>已完成 {{ completedAccountCount }}</ToolbarStat>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-1.5">

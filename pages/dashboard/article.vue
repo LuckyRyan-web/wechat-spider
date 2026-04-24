@@ -524,9 +524,9 @@ function copyWechatLink() {
                             <span v-else>暂无已同步文章目录，请先同步公众号消息或添加单篇文章</span>
                         </template>
                     </USelectMenu>
-                    <UBadge color="neutral" variant="subtle">当前页 {{ globalRowData.length }} 篇</UBadge>
-                    <UBadge color="neutral" variant="subtle">已缓存 {{ currentPageCachedCount }} 篇</UBadge>
-                    <UBadge color="neutral" variant="subtle">已选 {{ selectedArticles.length }} 篇</UBadge>
+                    <ToolbarStat>当前页 {{ globalRowData.length }} 篇</ToolbarStat>
+                    <ToolbarStat>已缓存 {{ currentPageCachedCount }} 篇</ToolbarStat>
+                    <ToolbarStat>已选 {{ selectedArticles.length }} 篇</ToolbarStat>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-1.5">

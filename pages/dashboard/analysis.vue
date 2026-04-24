@@ -185,16 +185,16 @@ function scoreColor(score: number): string {
     <div class="flex min-h-0 flex-1 flex-col overflow-auto px-4 pt-2 pb-4 sm:px-6 sm:pt-3 sm:pb-6">
       <!-- Toolbar -->
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <UInput v-model="keyword" class="max-w-sm" icon="i-lucide-search" placeholder="搜索关键词..."
+        <UInput v-model="keyword" class="max-w-sm" icon="i-lucide-search" size="sm" placeholder="搜索关键词..."
           @keydown.enter="onFilterChange" />
 
         <div class="flex flex-wrap items-center gap-1.5">
-          <USelect v-model="selectedFakeid" :items="accountOptions" value-key="value" label-key="label"
+          <USelect v-model="selectedFakeid" :items="accountOptions" value-key="value" label-key="label" size="sm"
             placeholder="全部公众号" class="min-w-40" :loading="accountsLoading" />
-          <USelect v-model="selectedCategory" :items="categoryOptions" value-key="value" label-key="label"
+          <USelect v-model="selectedCategory" :items="categoryOptions" value-key="value" label-key="label" size="sm"
             placeholder="全部分类" class="min-w-36" />
           <USelectMenu v-model="selectedTags" :items="tagOptions" value-key="value" label-key="label"
-            placeholder="选择标签..." class="min-w-40" multiple :search-input="{ placeholder: '搜索标签...' }"
+            placeholder="选择标签..." class="min-w-40" multiple size="sm" :search-input="{ placeholder: '搜索标签...' }"
             :filter-fields="['label']">
             <template #default>
               <span v-if="selectedTags.length === 0">选择标签</span>
@@ -204,15 +204,17 @@ function scoreColor(score: number): string {
           <div class="flex items-center gap-1">
             <span class="whitespace-nowrap text-sm text-muted">质量&ge;</span>
             <UInput v-model.number="minQuality" type="number" :min="0" :max="10" placeholder="0" class="w-18"
+              size="sm"
               @change="onFilterChange" />
           </div>
           <div class="flex items-center gap-1">
             <span class="whitespace-nowrap text-sm text-muted">可读性&ge;</span>
             <UInput v-model.number="minReadability" type="number" :min="0" :max="10" placeholder="0" class="w-18"
+              size="sm"
               @change="onFilterChange" />
           </div>
           <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
-          <UButton color="neutral" variant="ghost" icon="i-lucide-rotate-ccw" @click="resetFilters(); onFilterChange()">
+          <UButton color="neutral" variant="ghost" size="sm" icon="i-lucide-rotate-ccw" @click="resetFilters(); onFilterChange()">
             重置
           </UButton>
         </div>

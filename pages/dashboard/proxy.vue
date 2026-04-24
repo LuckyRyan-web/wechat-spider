@@ -13,8 +13,8 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 lg:justify-end">
-                    <UBadge color="success" variant="subtle">可用 {{ totalSuccess }}</UBadge>
-                    <UBadge color="error" variant="subtle">不可用 {{ totalFailure }}</UBadge>
+                    <ToolbarStat>可用 {{ totalSuccess }}</ToolbarStat>
+                    <ToolbarStat>不可用 {{ totalFailure }}</ToolbarStat>
                     <UPopover :content="{ side: 'left', align: 'start' }" arrow>
                         <UButton
                             :icon="hasBlocked ? 'i-lucide-annoyed' : 'i-lucide-smile'"
