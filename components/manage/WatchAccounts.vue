@@ -43,6 +43,14 @@ const editForm = reactive({
     crawl_cron: '',
 });
 const toast = toastFactory();
+const watchAccountModalUi = {
+    content: 'w-[calc(100vw-2rem)] max-w-5xl',
+};
+const watchAccountCardUi = {
+    root: 'w-full rounded-lg',
+    body: 'p-4 sm:p-6',
+    footer: 'px-4 py-3 sm:px-6',
+};
 
 const tableColumns: DisplayColumn[] = [
     { key: 'nickname', label: '公众号', required: true },
@@ -62,7 +70,7 @@ const selectedAddAccount = computed(() =>
 );
 const addAccountOptions = computed(() =>
     addableCandidates.value.map(account => ({
-        label: `${account.nickname || account.fakeid}${account.article_count ? `（${account.article_count} 篇）` : ''}${account.latest_title ? ` - ${account.latest_title}` : ''}`,
+        label: account.nickname || account.fakeid,
         value: account.fakeid,
         avatar: account.round_head_img ? { src: account.round_head_img } : undefined,
     }))
@@ -338,9 +346,9 @@ onMounted(() => loadAccounts());
             </div>
         </UCard>
 
-        <UModal v-model:open="addOpen">
+        <UModal v-model:open="addOpen" :ui="watchAccountModalUi">
             <template #content>
-                <UCard variant="outline" :ui="{ root: 'rounded-lg' }">
+                <UCard variant="outline" :ui="watchAccountCardUi">
                     <template #header>
                         <div>
                             <h3 class="text-base font-semibold text-highlighted">添加监控公众号</h3>
@@ -358,7 +366,7 @@ onMounted(() => loadAccounts());
                             description="请先在“已同步文章目录”中保留至少一个未加入监控的公众号，或先同步公众号消息列表。"
                         />
 
-                        <UFormGroup label="公众号" name="fakeid">
+                        <UFormGroup label="公众号" name="fakeid" class="min-w-0">
                             <USelectMenu
                                 v-model="selectedAddFakeid"
                                 :items="addAccountOptions"
@@ -368,15 +376,10 @@ onMounted(() => loadAccounts());
                                 placeholder="选择公众号"
                                 :loading="candidateLoading"
                                 :disabled="addableCandidates.length === 0"
+                                class="w-full min-w-0"
                             />
                             <template v-if="selectedAddAccount" #help>
                                 <span class="block">fakeid: {{ selectedAddAccount.fakeid }}</span>
-                                <span v-if="selectedAddAccount.latest_title" class="block">
-                                    最近文章：{{ selectedAddAccount.latest_title }}
-                                </span>
-                                <span v-if="selectedAddAccount.latest_author_name" class="block">
-                                    作者标识：{{ selectedAddAccount.latest_author_name }}
-                                </span>
                             </template>
                         </UFormGroup>
 
@@ -403,9 +406,9 @@ onMounted(() => loadAccounts());
             </template>
         </UModal>
 
-        <UModal v-model:open="editOpen">
+        <UModal v-model:open="editOpen" :ui="watchAccountModalUi">
             <template #content>
-                <UCard variant="outline" :ui="{ root: 'rounded-lg' }">
+                <UCard variant="outline" :ui="watchAccountCardUi">
                     <template #header>
                         <div class="flex items-center justify-between gap-3">
                             <div>
