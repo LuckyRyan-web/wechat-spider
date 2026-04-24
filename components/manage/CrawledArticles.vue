@@ -911,7 +911,7 @@ onMounted(() => {
                             </h3>
                             <div class="flex items-center gap-2">
                                 <UButton size="xs" color="success" :loading="analysisTriggering"
-                                    :disabled="analysisLoading" @click="runAnalysis(false)">
+                                    :disabled="analysisLoading" @click="runAnalysis(analysisResults.length > 0)">
                                     {{ analysisResults.length > 0 ? '重新分析' : '开始分析' }}
                                 </UButton>
                                 <UButton icon="i-lucide:x" size="xs" color="neutral" variant="ghost"
@@ -920,8 +920,10 @@ onMounted(() => {
                         </div>
                     </template>
 
-                    <div v-if="analysisLoading" class="flex items-center justify-center py-8">
-                        <UIcon name="i-lucide:loader-2" class="animate-spin text-2xl text-muted" />
+                    <div v-if="analysisLoading || analysisTriggering" class="py-8 text-center text-muted"
+                        aria-live="polite">
+                        <UIcon name="i-lucide:loader-2" class="mb-2 animate-spin text-2xl text-muted" />
+                        <p>{{ analysisTriggering ? '正在分析，请稍候...' : '正在加载分析结果...' }}</p>
                     </div>
 
                     <div v-else-if="analysisResults.length === 0" class="py-8 text-center text-muted">

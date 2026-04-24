@@ -66,7 +66,17 @@ function formatResult(type: string, result: Record<string, unknown>): string {
 
         <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
 
-        <div v-if="!hasResults && !loading && !analyzing && !error" class="py-8 text-center text-muted">
+        <div v-if="analyzing" class="py-8 text-center text-muted" aria-live="polite">
+            <UIcon name="i-lucide-loader-circle" class="mb-2 size-8 animate-spin" />
+            <p>正在分析，请稍候...</p>
+        </div>
+
+        <div v-else-if="loading" class="py-8 text-center text-muted" aria-live="polite">
+            <UIcon name="i-lucide-loader-circle" class="mb-2 size-8 animate-spin" />
+            <p>正在查询分析结果...</p>
+        </div>
+
+        <div v-else-if="!hasResults && !error" class="py-8 text-center text-muted">
             <UIcon name="i-lucide-brain" class="mb-2 text-4xl" />
             <p>输入文章 URL 查询或触发 AI 分析</p>
         </div>
