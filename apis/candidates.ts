@@ -10,7 +10,7 @@ export interface CandidateArticle {
     cover: string;
     create_time: number;
     update_time: number;
-    source: 'watch' | 'search' | 'import';
+    source: 'watch' | 'search' | 'import' | 'album';
     raw_json: string;
     fetched_at: number;
 }

@@ -48,12 +48,14 @@ const sourceLabels: Record<string, string> = {
     watch: '监控',
     search: '搜索',
     import: '导入',
+    album: '合集',
 };
 
 const sourceColors: Record<string, 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'error' | 'neutral'> = {
     watch: 'info',
     search: 'warning',
     import: 'neutral',
+    album: 'success',
 };
 
 const columns = [

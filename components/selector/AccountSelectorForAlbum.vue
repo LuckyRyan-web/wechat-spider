@@ -1,7 +1,7 @@
 <template>
     <USelectMenu
         v-model="selected"
-        size="md"
+        size="sm"
         color="neutral"
         :search-input="{ placeholder: '筛选公众号...' }"
         :items="sortedAccountInfos"

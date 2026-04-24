@@ -31,6 +31,12 @@
                         @click="fetchAllArticles">
                         抓取全部
                     </UButton>
+                    <UButton color="neutral" variant="soft" size="sm" icon="i-lucide:archive"
+                        :loading="addToCandidatesLoading"
+                        :disabled="!selectedAccount || !selectedAlbum || albumArticles.length === 0 || batchDownloadLoading"
+                        @click="addAlbumToCandidates">
+                        加入待筛选
+                    </UButton>
                     <UButton color="primary" variant="solid" size="sm" :disabled="!selectedAccount || !selectedAlbum || albumArticles.length === 0 || batchDownloadLoading
                         " @click="doBatchDownload">
                         <Loader v-if="batchDownloadLoading" :size="16" class="animate-spin" />
@@ -38,7 +44,7 @@
                             <span v-if="batchDownloadPhase === '下载文章内容'">{{ batchDownloadedCount }}/{{
                                 selectedArticleCount }}</span>
                             <span v-if="batchDownloadPhase === '打包'">{{ batchPackedCount }}/{{ batchDownloadedCount
-                            }}</span>
+                                }}</span>
                         </span>
                         <span v-else>批量下载</span>
                     </UButton>
@@ -57,7 +63,7 @@
                             </h2>
                         </div>
                         <UBadge color="neutral" variant="soft">{{ albumBaseInfo?.article_count || albumArticles.length
-                        }} 篇内容</UBadge>
+                            }} 篇内容</UBadge>
                     </div>
                 </template>
 
@@ -113,10 +119,13 @@
 <script setup lang="ts">
 import { vElementVisibility } from '@vueuse/components';
 import { ArrowDownNarrowWide, ArrowUpNarrowWide, Loader } from 'lucide-vue-next';
+import { buildAlbumCandidateArticleRows } from '#shared/utils/album-candidate-articles';
 import { sleep } from '#shared/utils/helpers';
 import { request } from '#shared/utils/request';
+import { saveCandidateArticles } from '~/apis/candidates';
 import type { ServerArticleAccountRow } from '~/apis/server';
 import AccountSelectorForAlbum from '~/components/selector/AccountSelectorForAlbum.vue';
+import toastFactory from '~/composables/toast';
 import { useDownloadAlbum } from '~/composables/useBatchDownload';
 import { websiteName } from '~/config';
 import type { AppMsgAlbumResult, ArticleItem, BaseInfo } from '~/types/album';
@@ -134,6 +143,8 @@ import {
 useHead({
     title: `合集下载 | ${websiteName}`,
 });
+
+const toast = toastFactory();
 
 interface AccountInfo extends ServerArticleAccountRow {
     albums?: AppMsgAlbumInfo[];
@@ -181,7 +192,7 @@ const switchSortLoading = ref(false);
 const controller = ref<AbortController | null>(null);
 
 // 加载合集第一页数据
-async function getFirstPageAlbumData(refreshPage = true) {
+async function getFirstPageAlbumData (refreshPage = true) {
     if (refreshPage) {
         albumLoading.value = true;
     } else {
@@ -222,7 +233,7 @@ async function getFirstPageAlbumData(refreshPage = true) {
 }
 
 // 切换正序/倒序
-function toggleReverse() {
+function toggleReverse () {
     if (!selectedAccount.value || !selectedAlbum.value) {
         return;
     }
@@ -235,7 +246,7 @@ function toggleReverse() {
 }
 
 // 加载合集后续数据
-async function loadMoreData() {
+async function loadMoreData () {
     articleLoading.value = true;
 
     if (controller.value) {
@@ -271,7 +282,7 @@ const noMoreData = ref(false);
 // 判断是否触底
 const bottomElementIsVisible = ref(false);
 
-function onElementVisibility(visible: boolean) {
+function onElementVisibility (visible: boolean) {
     bottomElementIsVisible.value = visible;
     if (visible && !noMoreData.value && !articleLoading.value) {
         loadMoreData().catch(e => {
@@ -289,7 +300,7 @@ const {
 } = useDownloadAlbum();
 const selectedArticleCount = ref(0);
 
-function doBatchDownload() {
+function doBatchDownload () {
     const articles: DownloadableArticle[] = albumArticles.map(article => ({
         fakeid: selectedAccount.value!.fakeid,
         title: article.title,
@@ -303,12 +314,48 @@ function doBatchDownload() {
 
 // 抓取全部文章链接
 const fetchAllArticlesBtnLoading = ref(false);
-async function fetchAllArticles() {
+async function fetchAllArticles () {
     fetchAllArticlesBtnLoading.value = true;
-    while (!noMoreData.value) {
-        await loadMoreData();
-        await sleep(500);
+    try {
+        while (!noMoreData.value) {
+            await loadMoreData();
+            await sleep(500);
+        }
+    } finally {
+        fetchAllArticlesBtnLoading.value = false;
     }
-    fetchAllArticlesBtnLoading.value = false;
+}
+
+const addToCandidatesLoading = ref(false);
+async function addAlbumToCandidates () {
+    if (!selectedAccount.value || !selectedAlbum.value || albumArticles.length === 0) {
+        return;
+    }
+
+    addToCandidatesLoading.value = true;
+    try {
+        if (!noMoreData.value) {
+            await fetchAllArticles();
+        }
+
+        const rows = buildAlbumCandidateArticleRows(
+            {
+                fakeid: selectedAccount.value.fakeid,
+                nickname: selectedAccount.value.nickname,
+                round_head_img: selectedAccount.value.round_head_img,
+            },
+            {
+                id: selectedAlbum.value.id,
+                title: selectedAlbum.value.title,
+            },
+            [...albumArticles]
+        );
+        const result = await saveCandidateArticles(rows);
+        toast.success('已加入待筛选', `新增 ${result.new_count} 篇，合集共 ${result.total_received} 篇`);
+    } catch (e: any) {
+        toast.error('加入待筛选失败', e?.message || '操作失败');
+    } finally {
+        addToCandidatesLoading.value = false;
+    }
 }
 </script>

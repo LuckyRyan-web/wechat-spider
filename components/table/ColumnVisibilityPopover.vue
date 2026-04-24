@@ -24,7 +24,7 @@ function updateColumnVisibility(key: string, value: boolean) {
 
 <template>
     <UPopover :content="{ side: 'bottom', align: 'end' }">
-        <UButton color="neutral" variant="soft" icon="i-lucide:columns-3" label="显示字段" />
+        <UButton color="neutral" variant="soft" size="sm" icon="i-lucide:columns-3" label="显示字段" />
 
         <template #content>
             <div class="w-64 space-y-3 p-4">

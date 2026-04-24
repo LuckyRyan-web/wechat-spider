@@ -15,7 +15,7 @@ type CandidateAccountSource = {
     round_head_img?: string;
 };
 
-export type CandidateArticleSourceType = 'watch' | 'search' | 'import';
+export type CandidateArticleSourceType = 'watch' | 'search' | 'import' | 'album';
 
 export type CandidateArticleRow = {
     id: string;
