@@ -252,6 +252,70 @@ test('article list queries use downloaded HTML metadata when article row still h
     }
 });
 
+test('single article rows stay out of synced article account queries', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'wechat-article-exporter-'));
+    const dbPath = join(tempDir, 'db.sqlite');
+
+    try {
+        const {
+            upsertArticles,
+            getAllArticles,
+            getAllArticleCount,
+            getArticlesByFakeid,
+            getArticleCount,
+            getLatestArticleTime,
+            getArticleAccountSummaries,
+            getSingleArticles,
+            getSingleArticleCount,
+            getDb,
+            closeDb,
+        } = await loadDbModules(dbPath);
+
+        const syncedArticle = createArticle('real-fakeid', 'aid-synced', 1710000000);
+        const singleArticle = createArticleWithRawData('SINGLE_ARTICLE_FAKEID', 'aid-single', 1710000200, {
+            title: '单篇文章标题',
+            _single: true,
+        });
+
+        upsertArticles([syncedArticle, singleArticle]);
+        insertArticleHtml(getDb, singleArticle.link, 'real-fakeid', '单篇 HTML 标题');
+
+        assert.deepEqual(
+            getAllArticles().map(article => article.link),
+            [syncedArticle.link]
+        );
+        assert.equal(getAllArticleCount(), 1);
+        assert.deepEqual(
+            getArticlesByFakeid('real-fakeid').map(article => article.link),
+            [syncedArticle.link]
+        );
+        assert.equal(getArticleCount('real-fakeid'), 1);
+        assert.equal(getLatestArticleTime('real-fakeid'), syncedArticle.create_time);
+        assert.deepEqual(getArticleAccountSummaries(), [
+            {
+                fakeid: 'real-fakeid',
+                nickname: 'real-fakeid',
+                round_head_img: '',
+                article_count: 1,
+                latest_create_time: syncedArticle.create_time,
+                latest_title: syncedArticle.title,
+                latest_author_name: '',
+            },
+        ]);
+
+        assert.equal(getSingleArticleCount(), 1);
+        const singleRows = getSingleArticles();
+        assert.equal(singleRows.length, 1);
+        assert.equal(singleRows[0].link, singleArticle.link);
+        assert.equal(singleRows[0].fakeid, 'real-fakeid');
+        assert.equal(singleRows[0].title, '单篇文章标题');
+
+        closeDb();
+    } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+    }
+});
+
 test('article list queries expose analysis status and apply html and analysis filters', async () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'wechat-article-exporter-'));
     const dbPath = join(tempDir, 'db.sqlite');
