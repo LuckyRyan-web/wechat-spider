@@ -49,7 +49,7 @@ const sourceLabels: Record<string, string> = {
     import: '导入',
 };
 
-const sourceColors: Record<string, string> = {
+const sourceColors: Record<string, 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'error' | 'neutral'> = {
     watch: 'info',
     search: 'warning',
     import: 'neutral',
@@ -249,7 +249,7 @@ onMounted(() => {
             </UTooltip>
             <UTooltip text="访问原文" :content="{ side: 'top' }">
               <UButton icon="i-lucide:external-link" color="neutral" square variant="ghost" size="sm"
-                @click="window.open(row.link, '_blank')" />
+                :to="row.link" target="_blank" tag="a" />
             </UTooltip>
           </div>
         </template>
