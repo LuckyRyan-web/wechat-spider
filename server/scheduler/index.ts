@@ -1,6 +1,5 @@
 import cron from 'node-cron';
 import { getEnabledWatchAccounts } from '~/server/db/watch';
-import { analyzeAccountArticles } from '~/server/services/analyze';
 import { crawlAccount } from '~/server/services/crawl';
 import { isSessionValid } from '~/server/services/session';
 
@@ -49,21 +48,6 @@ export function refreshJobs(): void {
         } else {
             console.warn(`[scheduler] Invalid cron expression for ${account.fakeid}: ${account.crawl_cron}`);
         }
-
-        // Register analyze job
-        const analyzeJobKey = `analyze:${account.fakeid}`;
-        if (cron.validate(account.analyze_cron)) {
-            const job = cron.schedule(account.analyze_cron, async () => {
-                console.log(`[scheduler] Analyze triggered for ${account.nickname || account.fakeid}`);
-                await runAnalyzeJob(account.fakeid, account.nickname || account.fakeid);
-            });
-            activeJobs.set(analyzeJobKey, job);
-            console.log(
-                `[scheduler] Registered analyze job for ${account.nickname || account.fakeid}: ${account.analyze_cron}`
-            );
-        } else {
-            console.warn(`[scheduler] Invalid analyze cron for ${account.fakeid}: ${account.analyze_cron}`);
-        }
     }
 }
 
@@ -83,30 +67,8 @@ async function runCrawlJob(fakeid: string, name: string): Promise<void> {
         console.error(`[scheduler] Crawl failed for ${name}: ${result.error}`);
     } else {
         console.log(
-            `[scheduler] Crawl completed for ${name}: ${result.newArticles} new articles, ${result.newHtml} new HTML`
+            `[scheduler] Crawl completed for ${name}: ${result.newCandidates} new candidates`
         );
-    }
-}
-
-/**
- * Run an analyze job for a specific account. Does NOT require WeChat session.
- */
-async function runAnalyzeJob(fakeid: string, name: string): Promise<void> {
-    const config = useRuntimeConfig();
-    if (!config.aiApiKey) {
-        console.warn(`[scheduler] AI_API_KEY not configured, skipping analyze job for ${name}`);
-        return;
-    }
-
-    const result = await analyzeAccountArticles(fakeid);
-    if (result.error) {
-        console.error(`[scheduler] Analyze failed for ${name}: ${result.error}`);
-    } else if (result.stoppedDueToQuota) {
-        console.warn(
-            `[scheduler] Analyze stopped early for ${name}: quota/rate limit hit at ${result.stoppedOnType}, ${result.analyzed} analyzed, ${result.errors} errors`
-        );
-    } else {
-        console.log(`[scheduler] Analyze completed for ${name}: ${result.analyzed} analyzed, ${result.errors} errors`);
     }
 }
 
