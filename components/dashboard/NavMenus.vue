@@ -9,6 +9,7 @@ const items: NavigationMenuItem[][] = [
     [
         { label: '采集', type: 'label' },
         { label: '公众号管理', icon: 'i-lucide:users', to: '/dashboard/account' },
+        { label: '待筛选', icon: 'i-lucide:scan-search', to: '/dashboard/candidates' },
         { label: '文章下载', icon: 'i-lucide:file-down', to: '/dashboard/article' },
         { label: '单篇文章下载', icon: 'i-lucide:file-text', to: '/dashboard/single' },
         { label: '合集下载', icon: 'i-lucide:library-big', to: '/dashboard/album' },

@@ -61,6 +61,10 @@ const pageMetaMap: Record<string, { eyebrow: string; description: string }> = {
     eyebrow: 'Account Workspace',
     description: '管理公众号来源、同步范围与批量同步动作。',
   },
+  '/dashboard/candidates': {
+    eyebrow: 'Article Curation',
+    description: '浏览监控公众号的最新文章，筛选优质内容入库。',
+  },
   '/dashboard/article': {
     eyebrow: 'Article Pipeline',
     description: '筛选公众号文章、安排下载任务，并查看同步进度。',
