@@ -19,7 +19,7 @@ import ConfirmModal from '~/components/modal/Confirm.vue';
 import HtmlRenderer from '~/components/preview/HtmlRenderer.vue';
 import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
-import { dashboardIntroClass, dashboardTableCardUi, dashboardToolbarUi } from '~/utils/dashboard-ui';
+import { dashboardTableCardUi } from '~/utils/dashboard-ui';
 import { CrawledHtmlDownloader } from '~/utils/download/CrawledHtmlDownloader';
 import { CrawledHtmlExporter } from '~/utils/download/CrawledHtmlExporter';
 import { CrawledMarkdownExporter, type CrawledMarkdownExportMode } from '~/utils/download/CrawledMarkdownExporter';
@@ -700,19 +700,38 @@ onMounted(() => {
 
 <template>
     <div>
-        <div class="flex min-h-0 flex-1 flex-col gap-4">
-            <UDashboardToolbar :ui="dashboardToolbarUi">
-                <template #left>
-                    <USelectMenu v-model="selectedFakeid" :items="accountOptions" value-key="value" label-key="label"
-                        :search-input="false" placeholder="全部公众号" class="w-full sm:w-56" size="md"
-                        :loading="accountsLoading" />
-                    <USelectMenu v-model="selectedHtmlStatus" :items="htmlStatusOptions" value-key="value"
-                        label-key="label" :search-input="false" class="w-full sm:w-36" size="md" />
-                    <USelectMenu v-model="selectedAnalysisStatus" :items="analysisStatusOptions" value-key="value"
-                        label-key="label" :search-input="false" class="w-full sm:w-36" size="md" />
-                </template>
+        <div class="flex min-h-0 flex-1 flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <USelect
+                        v-model="selectedFakeid"
+                        :items="accountOptions"
+                        value-key="value"
+                        label-key="label"
+                        placeholder="全部公众号"
+                        class="min-w-48"
+                        size="md"
+                        :loading="accountsLoading"
+                    />
+                    <USelect
+                        v-model="selectedHtmlStatus"
+                        :items="htmlStatusOptions"
+                        value-key="value"
+                        label-key="label"
+                        class="min-w-36"
+                        size="md"
+                    />
+                    <USelect
+                        v-model="selectedAnalysisStatus"
+                        :items="analysisStatusOptions"
+                        value-key="value"
+                        label-key="label"
+                        class="min-w-36"
+                        size="md"
+                    />
+                </div>
 
-                <template #right>
+                <div class="flex flex-wrap items-center gap-1.5">
                     <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
                     <UButton v-if="selectedMissingHtmlArticles.length > 0" color="primary" variant="soft" size="sm"
                         icon="i-lucide-download" :disabled="loading || markdownExporting || batchAnalysisRunning"
@@ -764,8 +783,8 @@ onMounted(() => {
                         @click="loadArticles">
                         刷新
                     </UButton>
-                </template>
-            </UDashboardToolbar>
+                </div>
+            </div>
 
             <UAlert
                 v-if="batchAnalysisVisible"
