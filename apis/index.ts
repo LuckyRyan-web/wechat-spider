@@ -35,6 +35,28 @@ export async function getArticleList(
     begin = 0,
     keyword = ''
 ): Promise<[AppMsgEx[], boolean, number]> {
+    const [articles, isCompleted, totalCount] = await fetchAccountArticleList(account, begin, keyword);
+
+    if (articles.length > 0) {
+        try {
+            await saveCandidateArticles(buildCandidateArticleRows(account, articles, 'search'));
+        } catch (e) {
+            console.error('写入服务端待筛选文章缓存失败:', e);
+        }
+    }
+
+    return [articles, isCompleted, totalCount];
+}
+
+/**
+ * 预览公众号文章列表，不写入待筛选库。
+ * 用于单篇文章下载后展示同公众号近 20 篇文章，由用户确认是否加入公众号管理。
+ */
+export async function fetchAccountArticleList(
+    account: SyncedAccount,
+    begin = 0,
+    keyword = ''
+): Promise<[AppMsgEx[], boolean, number]> {
     const resp = await request<AppMsgPublishResponse>('/api/web/mp/appmsgpublish', {
         query: {
             id: account.fakeid,
@@ -56,13 +78,6 @@ export async function getArticleList(
             return publish_info.appmsgex;
         });
 
-        if (articles.length > 0) {
-            try {
-                await saveCandidateArticles(buildCandidateArticleRows(account, articles, 'search'));
-            } catch (e) {
-                console.error('写入服务端待筛选文章缓存失败:', e);
-            }
-        }
         return [articles, isCompleted, publish_page.total_count];
     } else if (resp.base_resp.ret === 200003) {
         loginAccount.value = null;

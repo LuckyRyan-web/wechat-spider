@@ -1,3 +1,4 @@
+import type { CandidateArticleSourceType } from '#shared/utils/candidate-sources';
 import { getDb } from './index.ts';
 
 export interface CandidateRow {
@@ -10,7 +11,7 @@ export interface CandidateRow {
     cover: string;
     create_time: number;
     update_time: number;
-    source: 'watch' | 'search' | 'import' | 'album';
+    source: CandidateArticleSourceType;
     raw_json: string;
     fetched_at: number;
 }

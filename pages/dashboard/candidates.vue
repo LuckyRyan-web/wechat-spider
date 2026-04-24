@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getCandidateSourceColor, getCandidateSourceLabel } from '#shared/utils/candidate-sources';
 import {
     type CandidateAccountSummary,
     type CandidateArticle,
@@ -43,20 +44,6 @@ const accountOptions = computed(() => [
         value: a.fakeid,
     })),
 ]);
-
-const sourceLabels: Record<string, string> = {
-    watch: '监控',
-    search: '搜索',
-    import: '导入',
-    album: '合集',
-};
-
-const sourceColors: Record<string, 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'error' | 'neutral'> = {
-    watch: 'info',
-    search: 'warning',
-    import: 'neutral',
-    album: 'success',
-};
 
 const columns = [
     { key: 'select', label: '选择' },
@@ -248,8 +235,8 @@ onMounted(() => {
         </template>
 
         <template #source-data="{ row }">
-          <UBadge :color="sourceColors[row.source] || 'neutral'" variant="subtle" size="sm">
-            {{ sourceLabels[row.source] || row.source }}
+          <UBadge :color="getCandidateSourceColor(row.source)" variant="subtle" size="sm">
+            {{ getCandidateSourceLabel(row.source) }}
           </UBadge>
         </template>
 

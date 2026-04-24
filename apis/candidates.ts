@@ -1,4 +1,5 @@
 import type { CandidateArticleRow } from '#shared/utils/candidate-articles';
+import type { CandidateArticleSourceType } from '#shared/utils/candidate-sources';
 
 export interface CandidateArticle {
     id: string;
@@ -10,7 +11,7 @@ export interface CandidateArticle {
     cover: string;
     create_time: number;
     update_time: number;
-    source: 'watch' | 'search' | 'import' | 'album';
+    source: CandidateArticleSourceType;
     raw_json: string;
     fetched_at: number;
 }

@@ -185,7 +185,7 @@ function scoreColor (score: number): string {
     <div class="flex min-h-0 flex-1 flex-col overflow-auto px-4 pt-2 pb-4 sm:px-6 sm:pt-3 sm:pb-6">
       <!-- Toolbar -->
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <UInput v-model="keyword" class="max-w-sm" icon="i-lucide-search" size="sm" placeholder="搜索关键词..."
+        <UInput v-model="keyword" class="max-w-sm" icon="i-lucide-search" size="md" placeholder="搜索关键词..."
           @keydown.enter="onFilterChange" />
 
         <div class="flex flex-wrap items-center gap-1.5">

@@ -1,3 +1,5 @@
+import type { CandidateArticleSourceType } from './candidate-sources.ts';
+
 type CandidateArticleSource = {
     aid: string;
     title?: string;
@@ -14,8 +16,6 @@ type CandidateAccountSource = {
     nickname?: string;
     round_head_img?: string;
 };
-
-export type CandidateArticleSourceType = 'watch' | 'search' | 'import' | 'album';
 
 export type CandidateArticleRow = {
     id: string;

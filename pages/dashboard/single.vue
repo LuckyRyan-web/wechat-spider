@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import dayjs from 'dayjs';
 import { onMounted } from 'vue';
+import { buildCandidateArticleRows } from '#shared/utils/candidate-articles';
 import { formatTimeStamp } from '#shared/utils/helpers';
+import { parseCgiDataNew } from '#shared/utils/html';
 import { buildServerArticleRow } from '#shared/utils/server-articles';
+import { fetchAccountArticleList } from '~/apis';
+import { saveCandidateArticles } from '~/apis/candidates';
 import {
     deleteServerArticle,
     fetchServerArticleHtml,
@@ -10,12 +14,13 @@ import {
     type ServerSingleArticleRow,
     saveServerArticles,
 } from '~/apis/server';
+import LoginModal from '~/components/modal/Login.vue';
 import PreviewArticle from '~/components/preview/Article.vue';
 import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
 import { websiteName } from '~/config';
 import type { Preferences } from '~/types/preferences';
-import type { AppMsgExWithFakeID } from '~/types/types';
+import type { AppMsgEx, AppMsgExWithFakeID } from '~/types/types';
 import type { ArticleMetadata, DownloadMetadata } from '~/utils/download/types';
 import {
     type ColumnVisibilityState,
@@ -48,11 +53,18 @@ interface SingleArticleRow extends Partial<ArticleMetadata> {
     is_deleted: boolean;
 }
 
+interface DiscoveredAccount {
+    fakeid: string;
+    nickname: string;
+    round_head_img: string;
+}
+
 const SINGLE_ARTICLE_FAKEID = 'SINGLE_ARTICLE_FAKEID';
 
 const preferences = usePreferences();
 
 const toast = toastFactory();
+const modal = useModal();
 const inputUrl = ref('');
 const globalRowData = ref<SingleArticleRow[]>([]);
 
@@ -80,8 +92,25 @@ const columnVisibility = useLocalStorage<ColumnVisibilityState>(
 );
 const visibleColumns = computed(() => getVisibleTableColumns(tableColumns, columnVisibility.value));
 const previewArticleRef = ref<typeof PreviewArticle | null>(null);
+const discoveryPromptedFakeids = new Set<string>();
+const accountDiscoveryOpen = ref(false);
+const accountDiscoveryLoading = ref(false);
+const accountDiscoverySaving = ref(false);
+const discoveredAccount = ref<DiscoveredAccount | null>(null);
+const discoveredArticles = ref<AppMsgEx[]>([]);
+const discoveredTotalCount = ref(0);
+const accountDiscoveryColumns: DisplayColumn[] = [
+    { key: 'title', label: '标题' },
+    { key: 'digest', label: '摘要' },
+    { key: 'create_time', label: '发布时间' },
+    { key: 'action', label: '操作' },
+];
 
-function normalizeUrl (url: string) {
+const discoveredAccountName = computed(
+    () => discoveredAccount.value?.nickname || discoveredAccount.value?.fakeid || ''
+);
+
+function normalizeUrl(url: string) {
     const trimmed = url.trim();
     if (!trimmed) throw new Error('链接不能为空');
     const hasProtocol = /^https?:\/\//i.test(trimmed);
@@ -93,7 +122,7 @@ function normalizeUrl (url: string) {
     return parsed.toString();
 }
 
-function parseUrlParams (url: string) {
+function parseUrlParams(url: string) {
     const parsed = new URL(url);
     const params = parsed.searchParams;
     const fakeid = params.get('__biz') || SINGLE_ARTICLE_FAKEID;
@@ -102,17 +131,17 @@ function parseUrlParams (url: string) {
     return { fakeid, mid: Number(mid), idx: Number(idx) || 1 };
 }
 
-function hasStoredMetadata (row: Partial<ArticleMetadata>) {
+function hasStoredMetadata(row: Partial<ArticleMetadata>) {
     return ['readNum', 'oldLikeNum', 'shareNum', 'likeNum', 'commentNum'].some(key => {
         return typeof row[key as keyof ArticleMetadata] === 'number';
     });
 }
 
-function resolveArticleTitle (...titles: Array<string | undefined>) {
+function resolveArticleTitle(...titles: Array<string | undefined>) {
     return titles.find(title => title && title !== '未命名文章') || titles.find(Boolean) || '未命名文章';
 }
 
-function parseSingleArticleRaw (rawJson: string): Partial<SingleArticleRow> {
+function parseSingleArticleRaw(rawJson: string): Partial<SingleArticleRow> {
     try {
         return JSON.parse(rawJson) as Partial<SingleArticleRow>;
     } catch (error) {
@@ -121,7 +150,7 @@ function parseSingleArticleRaw (rawJson: string): Partial<SingleArticleRow> {
     }
 }
 
-function mapServerRowToSingleArticleRow (row: ServerSingleArticleRow): SingleArticleRow {
+function mapServerRowToSingleArticleRow(row: ServerSingleArticleRow): SingleArticleRow {
     const raw = parseSingleArticleRaw(row.raw_json);
     const { mid, idx } = parseUrlParams(row.link);
 
@@ -145,17 +174,17 @@ function mapServerRowToSingleArticleRow (row: ServerSingleArticleRow): SingleArt
         is_deleted: Boolean(row.is_deleted),
         ...(hasStoredMetadata(raw)
             ? {
-                readNum: raw.readNum,
-                oldLikeNum: raw.oldLikeNum,
-                shareNum: raw.shareNum,
-                likeNum: raw.likeNum,
-                commentNum: raw.commentNum,
-            }
+                  readNum: raw.readNum,
+                  oldLikeNum: raw.oldLikeNum,
+                  shareNum: raw.shareNum,
+                  likeNum: raw.likeNum,
+                  commentNum: raw.commentNum,
+              }
             : {}),
     };
 }
 
-async function ensureLocalHtmlCache (row: SingleArticleRow) {
+async function ensureLocalHtmlCache(row: SingleArticleRow) {
     if (!row.contentDownload) {
         return null;
     }
@@ -174,7 +203,7 @@ async function ensureLocalHtmlCache (row: SingleArticleRow) {
     }
 }
 
-async function loadSingleArticleRows () {
+async function loadSingleArticleRows() {
     const rows: SingleArticleRow[] = [];
     const pageSize = 200;
     let offset = 0;
@@ -197,7 +226,7 @@ onMounted(() => {
     });
 });
 
-function createRow (url: string): SingleArticleRow {
+function createRow(url: string): SingleArticleRow {
     const { fakeid, mid, idx } = parseUrlParams(url);
     const timestamp = dayjs().unix();
     const aid = `${mid}_${idx}`;
@@ -225,7 +254,7 @@ function createRow (url: string): SingleArticleRow {
     };
 }
 
-async function addArticle () {
+async function addArticle() {
     try {
         const normalized = normalizeUrl(inputUrl.value);
         if (globalRowData.value.some(row => row.link === normalized)) {
@@ -242,7 +271,7 @@ async function addArticle () {
     }
 }
 
-function buildVirtualArticle (row: SingleArticleRow): AppMsgExWithFakeID {
+function buildVirtualArticle(row: SingleArticleRow): AppMsgExWithFakeID {
     return {
         fakeid: row.fakeid,
         _status: row._status || '',
@@ -278,7 +307,7 @@ function buildVirtualArticle (row: SingleArticleRow): AppMsgExWithFakeID {
     };
 }
 
-async function syncSingleArticleToServer (row: SingleArticleRow, article: AppMsgExWithFakeID) {
+async function syncSingleArticleToServer(row: SingleArticleRow, article: AppMsgExWithFakeID) {
     try {
         await saveServerArticles([buildServerArticleRow(row.fakeid, article, row)]);
     } catch (error) {
@@ -286,12 +315,12 @@ async function syncSingleArticleToServer (row: SingleArticleRow, article: AppMsg
     }
 }
 
-async function persistSingleArticleRow (row: SingleArticleRow) {
+async function persistSingleArticleRow(row: SingleArticleRow) {
     const article = buildVirtualArticle(row);
     await syncSingleArticleToServer(row, article);
 }
 
-function updateRow (article: SingleArticleRow) {
+function updateRow(article: SingleArticleRow) {
     const current = globalRowData.value.find(row => row.id === article.id);
     if (current) {
         Object.assign(current, article);
@@ -300,12 +329,12 @@ function updateRow (article: SingleArticleRow) {
 }
 
 const selectedArticles = ref<SingleArticleRow[]>([]);
-function reconcileSelectedArticles () {
+function reconcileSelectedArticles() {
     const selectedIds = new Set(selectedArticles.value.map(article => article.id));
     selectedArticles.value = globalRowData.value.filter(article => selectedIds.has(article.id));
 }
 
-function getSelectedRows (): SingleArticleRow[] {
+function getSelectedRows(): SingleArticleRow[] {
     return selectedArticles.value;
 }
 const selectedArticleUrls = computed(() => {
@@ -322,7 +351,7 @@ const {
     total_count: downloadTotalCount,
     download,
 } = useDownloader({
-    onFakeID (url: string, fakeid: string) {
+    onFakeID(url: string, fakeid: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.fakeid = fakeid;
@@ -331,20 +360,24 @@ const {
             void persistSingleArticleRow(article);
         }
     },
-    async onContent (url: string) {
+    async onContent(url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
+            const wasContentDownloaded = article.contentDownload;
             article.contentDownload = true;
             article._status = '正常';
             article.is_deleted = false;
             await updateRowFromHtml(article);
 
             updateRow(article);
+            if (!wasContentDownloaded) {
+                void openAccountDiscovery(article);
+            }
         } else {
             console.warn(`${url} not found in table data when update contentDownload`);
         }
     },
-    onStatusChange (url: string, status: string) {
+    onStatusChange(url: string, status: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article._status = status;
@@ -353,7 +386,7 @@ const {
             void persistSingleArticleRow(article);
         }
     },
-    onDelete (url: string) {
+    onDelete(url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.is_deleted = true;
@@ -363,7 +396,7 @@ const {
             void persistSingleArticleRow(article);
         }
     },
-    onMetadata (url: string, metadata: DownloadMetadata) {
+    onMetadata(url: string, metadata: DownloadMetadata) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.readNum = metadata.readNum;
@@ -385,7 +418,7 @@ const {
             console.warn(`${url} not found in table data when update metadata`);
         }
     },
-    onComment (url: string) {
+    onComment(url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.commentDownload = true;
@@ -397,7 +430,7 @@ const {
     },
 });
 
-async function downloadRows (targetRows: SingleArticleRow[], options: { silent?: boolean } = {}) {
+async function downloadRows(targetRows: SingleArticleRow[], options: { silent?: boolean } = {}) {
     const { silent = false } = options;
     if (targetRows.length === 0) {
         if (!silent) {
@@ -417,10 +450,13 @@ async function downloadRows (targetRows: SingleArticleRow[], options: { silent?:
     await download('html', urls);
 }
 
-async function updateRowFromHtml (row: SingleArticleRow) {
+async function updateRowFromHtml(row: SingleArticleRow) {
     const cache = await ensureLocalHtmlCache(row);
     if (!cache) return;
     const html = cache.html;
+    if (cache.fakeid && cache.fakeid !== SINGLE_ARTICLE_FAKEID && row.fakeid !== cache.fakeid) {
+        row.fakeid = cache.fakeid;
+    }
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
     const title = doc.querySelector('#activity-name')?.textContent?.trim();
@@ -452,10 +488,94 @@ async function updateRowFromHtml (row: SingleArticleRow) {
         }
     }
 
+    try {
+        const cgiData = await parseCgiDataNew(html);
+        const rawFakeid = cgiData?.bizuin;
+        const fakeid =
+            typeof rawFakeid === 'string' ? rawFakeid : typeof rawFakeid === 'number' ? String(rawFakeid) : '';
+        const nickname = typeof cgiData?.nickname === 'string' ? cgiData.nickname.trim() : '';
+        if (fakeid && row.fakeid !== fakeid) {
+            row.fakeid = fakeid;
+        }
+        if (nickname && !row.accountName) {
+            row.accountName = nickname;
+        }
+    } catch (error) {
+        console.warn('从单篇文章 HTML 解析公众号信息失败:', error);
+    }
+
     await persistSingleArticleRow(row);
 }
 
-async function previewRow (row: SingleArticleRow) {
+function buildDiscoveredAccount(row: SingleArticleRow): DiscoveredAccount | null {
+    if (!row.fakeid || row.fakeid === SINGLE_ARTICLE_FAKEID) {
+        return null;
+    }
+
+    const nickname =
+        row.accountName || (row.author_name && row.author_name !== '--' ? row.author_name : '') || row.fakeid;
+
+    return {
+        fakeid: row.fakeid,
+        nickname,
+        round_head_img: '',
+    };
+}
+
+async function openAccountDiscovery(row: SingleArticleRow) {
+    const account = buildDiscoveredAccount(row);
+    if (!account || discoveryPromptedFakeids.has(account.fakeid)) {
+        return;
+    }
+
+    discoveryPromptedFakeids.add(account.fakeid);
+    accountDiscoveryLoading.value = true;
+
+    try {
+        const [articles, , totalCount] = await fetchAccountArticleList(account, 0);
+        if (articles.length === 0) {
+            return;
+        }
+
+        discoveredAccount.value = account;
+        discoveredArticles.value = articles.slice(0, 20);
+        discoveredTotalCount.value = totalCount;
+        accountDiscoveryOpen.value = true;
+    } catch (error: any) {
+        discoveryPromptedFakeids.delete(account.fakeid);
+        const message = error?.message || '';
+        if (message === 'session expired' || message.includes('登录')) {
+            modal.open(LoginModal);
+            return;
+        }
+        toast.error('查询公众号文章失败', message || '无法获取该公众号近 20 篇文章');
+    } finally {
+        accountDiscoveryLoading.value = false;
+    }
+}
+
+async function addDiscoveredAccountToCandidates() {
+    if (!discoveredAccount.value || discoveredArticles.value.length === 0) {
+        return;
+    }
+
+    accountDiscoverySaving.value = true;
+    try {
+        const candidates = buildCandidateArticleRows(discoveredAccount.value, discoveredArticles.value, 'single');
+        const res = await saveCandidateArticles(candidates);
+        toast.success(
+            '已加入公众号管理',
+            `已将公众号【${discoveredAccountName.value}】的近 ${discoveredArticles.value.length} 篇文章写入待筛选库，新增 ${res.new_count} 篇`
+        );
+        accountDiscoveryOpen.value = false;
+    } catch (error: any) {
+        toast.error('加入失败', error?.message || '写入待筛选库失败');
+    } finally {
+        accountDiscoverySaving.value = false;
+    }
+}
+
+async function previewRow(row: SingleArticleRow) {
     if (!row.contentDownload) {
         toast.warning('提示', '请先抓取该文章内容');
         return;
@@ -472,11 +592,11 @@ const {
     exportFile,
 } = useExporter();
 
-async function deleteRowData (row: SingleArticleRow) {
+async function deleteRowData(row: SingleArticleRow) {
     await deleteServerArticle(row.link);
 }
 
-async function removeRows () {
+async function removeRows() {
     const selectedRows = getSelectedRows();
     if (selectedRows.length === 0) {
         toast.info('提示', '请选择要移除的文章');
@@ -627,6 +747,77 @@ async function removeRows () {
                 </template>
             </UTable>
         </div>
+
+        <UModal
+            v-model:open="accountDiscoveryOpen"
+            :title="`发现公众号：${discoveredAccountName}`"
+            :description="`近 ${discoveredArticles.length} 篇 / 共 ${discoveredTotalCount} 篇`"
+            :ui="{ content: 'w-[calc(100vw-2rem)] max-w-4xl', footer: 'justify-end' }"
+        >
+            <template #body>
+                <UTable
+                    sticky
+                    :columns="accountDiscoveryColumns"
+                    :rows="discoveredArticles"
+                    class="max-h-[60vh] overflow-auto"
+                    :empty-state="{ icon: 'i-lucide:inbox', label: '没有可加入的文章' }"
+                >
+                    <template #title-data="{ row }">
+                        <div class="max-w-[360px]">
+                            <a
+                                :href="row.link"
+                                target="_blank"
+                                class="line-clamp-1 font-medium text-highlighted hover:underline"
+                                :title="row.title"
+                            >
+                                {{ row.title }}
+                            </a>
+                        </div>
+                    </template>
+
+                    <template #digest-data="{ row }">
+                        <p class="max-w-[320px] line-clamp-2 text-sm text-muted">{{ row.digest || '-' }}</p>
+                    </template>
+
+                    <template #create_time-data="{ row }">
+                        <span class="font-mono text-xs text-muted">
+                            {{ row.create_time ? formatTimeStamp(row.create_time) : '--' }}
+                        </span>
+                    </template>
+
+                    <template #action-data="{ row }">
+                        <UTooltip text="访问原文" :content="{ side: 'top' }">
+                            <UButton
+                                icon="i-lucide:external-link"
+                                color="neutral"
+                                square
+                                variant="ghost"
+                                size="sm"
+                                :to="row.link"
+                                target="_blank"
+                                tag="a"
+                            />
+                        </UTooltip>
+                    </template>
+                </UTable>
+            </template>
+
+            <template #footer>
+                <UButton color="neutral" variant="outline" size="sm" @click="accountDiscoveryOpen = false">
+                    跳过
+                </UButton>
+                <UButton
+                    color="primary"
+                    size="sm"
+                    icon="i-lucide:plus"
+                    :loading="accountDiscoverySaving || accountDiscoveryLoading"
+                    :disabled="discoveredArticles.length === 0"
+                    @click="addDiscoveredAccountToCandidates"
+                >
+                    加入公众号管理
+                </UButton>
+            </template>
+        </UModal>
 
         <PreviewArticle ref="previewArticleRef" />
     </div>

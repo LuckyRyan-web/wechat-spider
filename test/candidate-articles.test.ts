@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { buildCandidateArticleRows } from '../shared/utils/candidate-articles.ts';
+import { getCandidateSourceLabel } from '../shared/utils/candidate-sources.ts';
 
 const now = 1710000300;
 
@@ -71,6 +72,10 @@ test('buildCandidateArticleRows marks foreground account sync rows as search can
             fetched_at: now,
         },
     ]);
+});
+
+test('single article discovery candidates use a readable source label', () => {
+    assert.equal(getCandidateSourceLabel('single'), '单篇发现');
 });
 
 test('candidate account summaries fall back to foreground sync metadata when account is not watched', async () => {

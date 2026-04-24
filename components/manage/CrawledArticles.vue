@@ -808,9 +808,14 @@ onMounted(() => {
                         :loading="loading" :empty-state="{ icon: 'i-lucide:file-text', label: '暂无已同步文章目录' }" sticky>
                         <template #title-data="{ row }">
                             <div class="max-w-md">
-                                <span class="line-clamp-1 font-medium text-highlighted" :title="row.title">{{
-                                    row.title
-                                    }}</span>
+                                <a
+                                    :href="row.link"
+                                    target="_blank"
+                                    class="line-clamp-1 font-medium text-highlighted hover:underline"
+                                    :title="row.title"
+                                >
+                                    {{ row.title }}
+                                </a>
                                 <p v-if="row.digest" class="mt-0.5 line-clamp-1 text-xs text-muted">{{ row.digest }}</p>
                             </div>
                         </template>
@@ -845,15 +850,11 @@ onMounted(() => {
                                     icon="i-lucide-eye" @click="previewArticle(row)">
                                     预览
                                 </UButton>
-                                <UButton size="xs" variant="ghost" color="primary" icon="i-lucide-brain"
+                                <UButton v-if="row.has_html" size="xs" variant="ghost" color="primary" icon="i-lucide-brain"
                                     :loading="isArticleAnalyzing(row.link)"
                                     :disabled="batchAnalysisRunning && !isArticleAnalyzing(row.link)"
                                     @click="viewAnalysis(row)">
                                     {{ isArticleAnalyzing(row.link) ? '分析中' : '分析' }}
-                                </UButton>
-                                <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-external-link"
-                                    :to="row.link" target="_blank">
-                                    原文
                                 </UButton>
                                 <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2"
                                     :loading="deletingLinks.includes(row.link)"
