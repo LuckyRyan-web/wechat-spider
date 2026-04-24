@@ -34,6 +34,7 @@ import {
 
 const ALL_ACCOUNTS_VALUE = '__all__';
 const ALL_FILTER_VALUE = 'all';
+const BATCH_ANALYSIS_CONCURRENCY = 2;
 
 const accounts = ref<ServerArticleAccountRow[]>([]);
 const selectedFakeid = ref(ALL_ACCOUNTS_VALUE);
@@ -56,6 +57,14 @@ const markdownExporting = ref(false);
 const markdownExportPhase = ref('导出中');
 const markdownExportCompleted = ref(0);
 const markdownExportTotal = ref(0);
+const batchAnalysisVisible = ref(false);
+const batchAnalysisRunning = ref(false);
+const batchAnalysisTotal = ref(0);
+const batchAnalysisCompleted = ref(0);
+const batchAnalysisFailed = ref(0);
+const batchAnalysisActive = ref(0);
+const batchAnalysisSkipped = ref(0);
+const batchAnalysisRunningLinks = ref<string[]>([]);
 const toast = toastFactory();
 const modal = useModal();
 
@@ -117,6 +126,7 @@ const selectedAnalysisFilter = computed(() => {
 const totalAccountArticles = computed(() => accounts.value.reduce((sum, account) => sum + account.article_count, 0));
 const selectedArticleLinks = computed(() => selectedArticles.value.map(article => article.link));
 const selectedMissingHtmlArticles = computed(() => getArticlesMissingHtml(selectedArticles.value));
+const selectedAnalyzableArticles = computed(() => selectedArticles.value.filter(article => article.has_html));
 const selectedContentNotDownloadedCount = computed(() => selectedMissingHtmlArticles.value.length);
 const htmlDownloadLabel = computed(() =>
     buildHtmlDownloadLabel(htmlDownloading.value, htmlDownloadCompleted.value, htmlDownloadTotal.value)
@@ -131,6 +141,18 @@ const markdownExportLabel = computed(() => {
     }
 
     return `${markdownExportPhase.value} ${markdownExportCompleted.value}/${markdownExportTotal.value}`;
+});
+const batchAnalysisSettledCount = computed(() => batchAnalysisCompleted.value + batchAnalysisFailed.value);
+const batchAnalysisProgressColor = computed(() => {
+    if (batchAnalysisRunning.value) return 'primary';
+    if (batchAnalysisFailed.value > 0) return 'warning';
+    return 'success';
+});
+const batchAnalysisStatusText = computed(() => {
+    if (!batchAnalysisVisible.value || batchAnalysisTotal.value === 0) return '';
+
+    const skippedText = batchAnalysisSkipped.value > 0 ? `，跳过 ${batchAnalysisSkipped.value}` : '';
+    return `进行中 ${batchAnalysisActive.value}，已完成 ${batchAnalysisCompleted.value}，失败 ${batchAnalysisFailed.value}${skippedText}`;
 });
 const accountOptions = computed(() => [
     {
@@ -335,6 +357,99 @@ function markArticleHtmlDownloaded(link: string) {
     selectedArticles.value = selectedArticles.value.map(article =>
         article.link === link ? { ...article, has_html: 1 } : article
     );
+}
+
+function isArticleAnalyzing(link: string) {
+    return batchAnalysisRunningLinks.value.includes(link);
+}
+
+function markArticleAnalyzed(link: string) {
+    articles.value = articles.value.map(article => (article.link === link ? { ...article, has_analysis: 1 } : article));
+    selectedArticles.value = selectedArticles.value.map(article =>
+        article.link === link ? { ...article, has_analysis: 1 } : article
+    );
+}
+
+function resetBatchAnalysisProgress(total: number, skipped: number) {
+    batchAnalysisVisible.value = true;
+    batchAnalysisRunning.value = true;
+    batchAnalysisTotal.value = total;
+    batchAnalysisCompleted.value = 0;
+    batchAnalysisFailed.value = 0;
+    batchAnalysisActive.value = 0;
+    batchAnalysisSkipped.value = skipped;
+    batchAnalysisRunningLinks.value = [];
+}
+
+async function runBatchAnalysisWorker(queue: ServerArticleRow[]) {
+    while (queue.length > 0) {
+        const article = queue.shift();
+        if (!article) return;
+
+        batchAnalysisActive.value += 1;
+        batchAnalysisRunningLinks.value = [...batchAnalysisRunningLinks.value, article.link];
+
+        try {
+            await triggerAiAnalysis(article.link);
+            batchAnalysisCompleted.value += 1;
+            markArticleAnalyzed(article.link);
+        } catch (err: any) {
+            batchAnalysisFailed.value += 1;
+            console.error('[CrawledArticles] batch analysis failed:', article.link, err?.message);
+        } finally {
+            batchAnalysisActive.value = Math.max(0, batchAnalysisActive.value - 1);
+            batchAnalysisRunningLinks.value = batchAnalysisRunningLinks.value.filter(link => link !== article.link);
+        }
+    }
+}
+
+async function analyzeSelectedArticles() {
+    if (batchAnalysisRunning.value) {
+        toast.info('提示', '已有批量分析任务正在运行');
+        return;
+    }
+
+    if (selectedArticles.value.length === 0) {
+        toast.info('提示', '请先勾选要分析的文章');
+        return;
+    }
+
+    const skipped = selectedArticles.value.filter(article => !article.has_html).length;
+    const targets = selectedAnalyzableArticles.value.map(article => ({ ...article }));
+
+    if (skipped > 0) {
+        toast.warning('已跳过未缓存正文', `有 ${skipped} 篇文章尚未下载正文 HTML，不会进入分析队列`);
+    }
+
+    if (targets.length === 0) {
+        toast.warning('无法分析', '选中文章都还没有正文 HTML，请先下载正文 HTML');
+        return;
+    }
+
+    resetBatchAnalysisProgress(targets.length, skipped);
+
+    const queue = [...targets];
+    const workerCount = Math.min(BATCH_ANALYSIS_CONCURRENCY, queue.length);
+
+    try {
+        await Promise.all(Array.from({ length: workerCount }, () => runBatchAnalysisWorker(queue)));
+
+        if (batchAnalysisFailed.value > 0) {
+            toast.warning(
+                '批量分析完成',
+                `成功 ${batchAnalysisCompleted.value} 篇，失败 ${batchAnalysisFailed.value} 篇`
+            );
+        } else {
+            toast.success('批量分析完成', `已分析 ${batchAnalysisCompleted.value} 篇文章`);
+        }
+
+        await loadAccounts();
+        await loadArticles();
+    } finally {
+        batchAnalysisRunning.value = false;
+        batchAnalysisActive.value = 0;
+        batchAnalysisRunningLinks.value = [];
+    }
 }
 
 async function downloadMissingHtml(targetArticles: ServerArticleRow[]) {
@@ -600,9 +715,31 @@ onMounted(() => {
                 <template #right>
                     <ColumnVisibilityPopover v-model="columnVisibility" :columns="tableColumns" />
                     <UButton v-if="selectedMissingHtmlArticles.length > 0" color="primary" variant="soft" size="sm"
-                        icon="i-lucide-download" :disabled="loading || markdownExporting" :loading="htmlDownloading"
+                        icon="i-lucide-download" :disabled="loading || markdownExporting || batchAnalysisRunning"
+                        :loading="htmlDownloading"
                         @click="downloadSelectedMissingHtml">
                         {{ htmlDownloadLabel }}
+                    </UButton>
+                    <UButton
+                        color="primary"
+                        variant="soft"
+                        size="sm"
+                        icon="i-lucide-brain"
+                        :disabled="
+                            selectedArticles.length === 0 ||
+                            loading ||
+                            htmlDownloading ||
+                            markdownExporting ||
+                            bulkDeleting
+                        "
+                        :loading="batchAnalysisRunning"
+                        @click="analyzeSelectedArticles"
+                    >
+                        {{
+                            batchAnalysisRunning
+                                ? `分析中 ${batchAnalysisSettledCount}/${batchAnalysisTotal}`
+                                : `分析所选 (${selectedAnalyzableArticles.length})`
+                        }}
                     </UButton>
                     <ButtonGroup :items="[
                         { label: 'HTML', event: 'export-html' },
@@ -613,12 +750,13 @@ onMounted(() => {
                         @export-markdown="exportSelectedMarkdown('remote')"
                         @export-markdown-local="exportSelectedMarkdown('local')">
                         <UButton color="neutral" variant="solid" size="sm" icon="i-lucide-download"
-                            :disabled="selectedArticles.length === 0 || loading || htmlDownloading"
+                            :disabled="selectedArticles.length === 0 || loading || htmlDownloading || batchAnalysisRunning"
                             :loading="markdownExporting" :label="markdownExportLabel"
                             trailing-icon="i-heroicons-chevron-down-20-solid" />
                     </ButtonGroup>
                     <UButton color="error" variant="soft" size="sm" icon="i-lucide-trash-2"
-                        :disabled="selectedArticles.length === 0 || loading || htmlDownloading" :loading="bulkDeleting"
+                        :disabled="selectedArticles.length === 0 || loading || htmlDownloading || batchAnalysisRunning"
+                        :loading="bulkDeleting"
                         @click="deleteSelectedArticles">
                         删除所选
                     </UButton>
@@ -628,6 +766,41 @@ onMounted(() => {
                     </UButton>
                 </template>
             </UDashboardToolbar>
+
+            <UAlert
+                v-if="batchAnalysisVisible"
+                icon="i-lucide-brain"
+                color="primary"
+                variant="subtle"
+                title="批量分析任务"
+                :description="batchAnalysisStatusText"
+                :close="
+                    batchAnalysisRunning
+                        ? false
+                        : {
+                              color: 'neutral',
+                              variant: 'ghost',
+                              size: 'sm',
+                              onClick: () => (batchAnalysisVisible = false),
+                          }
+                "
+                :ui="{ root: 'border border-default bg-elevated/40', description: 'mt-1' }"
+            >
+                <template #description>
+                    <div class="mt-2 space-y-2">
+                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+                            <span>{{ batchAnalysisStatusText }}</span>
+                            <span>总数 {{ batchAnalysisTotal }}</span>
+                        </div>
+                        <UProgress
+                            :model-value="batchAnalysisSettledCount"
+                            :max="batchAnalysisTotal || 1"
+                            :color="batchAnalysisProgressColor"
+                            size="sm"
+                        />
+                    </div>
+                </template>
+            </UAlert>
 
             <UCard variant="outline" :ui="crawledTableCardUi">
                 <div class="min-h-0 flex-1 overflow-auto">
@@ -673,8 +846,10 @@ onMounted(() => {
                                     预览
                                 </UButton>
                                 <UButton size="xs" variant="ghost" color="primary" icon="i-lucide-brain"
+                                    :loading="isArticleAnalyzing(row.link)"
+                                    :disabled="batchAnalysisRunning && !isArticleAnalyzing(row.link)"
                                     @click="viewAnalysis(row)">
-                                    分析
+                                    {{ isArticleAnalyzing(row.link) ? '分析中' : '分析' }}
                                 </UButton>
                                 <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-external-link"
                                     :to="row.link" target="_blank">
@@ -682,7 +857,7 @@ onMounted(() => {
                                 </UButton>
                                 <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2"
                                     :loading="deletingLinks.includes(row.link)"
-                                    :disabled="bulkDeleting || htmlDownloading" @click="deleteArticle(row)">
+                                    :disabled="bulkDeleting || htmlDownloading || batchAnalysisRunning" @click="deleteArticle(row)">
                                     删除
                                 </UButton>
                             </div>
@@ -726,9 +901,9 @@ onMounted(() => {
         </USlideover>
 
         <!-- AI Analysis Modal -->
-        <UModal v-model:open="analysisOpen">
+        <UModal v-model:open="analysisOpen" :ui="{ content: 'w-[calc(100vw-2rem)] max-w-5xl' }">
             <template #content>
-                <UCard>
+                <UCard class="max-h-[calc(100dvh-4rem)] overflow-hidden" :ui="{ body: 'overflow-y-auto' }">
                     <template #header>
                         <div class="flex items-center justify-between">
                             <h3 class="line-clamp-1 text-base font-semibold text-highlighted">
@@ -756,32 +931,34 @@ onMounted(() => {
 
                     <div v-else class="space-y-4">
                         <div v-for="item in analysisResults" :key="item.type"
-                            class="space-y-2 rounded-xl border border-muted p-3">
+                            class="space-y-3 rounded-lg border border-muted p-4">
                             <div class="flex items-center gap-2">
-                                <UBadge color="primary" variant="subtle">{{
+                                <UBadge color="primary" variant="subtle" size="md">{{
                                     analysisLabels[item.type] || item.type
                                     }}</UBadge>
-                                <span v-if="item.model" class="text-xs text-muted">{{ item.model }}</span>
+                                <span v-if="item.model" class="text-sm text-muted">{{ item.model }}</span>
                             </div>
 
-                            <div v-if="item.type === 'summary'" class="space-y-2">
-                                <p class="text-sm text-toned">{{ (item.result as any).summary }}</p>
-                                <div v-if="(item.result as any).keywords" class="flex flex-wrap gap-1">
+                            <div v-if="item.type === 'summary'" class="space-y-3">
+                                <p class="text-base leading-7 text-toned">{{ (item.result as any).summary }}</p>
+                                <div v-if="(item.result as any).keywords" class="flex flex-wrap gap-2">
                                     <UBadge v-for="kw in (item.result as any).keywords" :key="kw" variant="subtle"
-                                        color="neutral" size="xs">
+                                        color="neutral" size="md">
                                         {{ kw }}
                                     </UBadge>
                                 </div>
                             </div>
 
-                            <div v-else-if="item.type === 'classification'" class="space-y-2">
-                                <UBadge color="success" variant="solid">{{ (item.result as any).category }}</UBadge>
-                                <p v-if="(item.result as any).topic" class="text-sm text-toned">
+                            <div v-else-if="item.type === 'classification'" class="space-y-3">
+                                <UBadge color="success" variant="solid" size="lg">
+                                    {{ (item.result as any).category }}
+                                </UBadge>
+                                <p v-if="(item.result as any).topic" class="text-base leading-7 text-toned">
                                     {{ (item.result as any).topic }}
                                 </p>
-                                <div v-if="(item.result as any).tags" class="flex flex-wrap gap-1">
+                                <div v-if="(item.result as any).tags" class="flex flex-wrap gap-2">
                                     <UBadge v-for="tag in (item.result as any).tags" :key="tag" variant="subtle"
-                                        color="secondary" size="xs">
+                                        color="secondary" size="md">
                                         {{ tag }}
                                     </UBadge>
                                 </div>
