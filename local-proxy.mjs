@@ -1,135 +1,164 @@
-// local-proxy.mjs
-import http from 'node:http';
+const UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0.0.0 Safari/537.36";
 
-const PORT = Number(process.env.PORT || 8787);
-const HOST = process.env.HOST || '127.0.0.1';
-const PROXY_AUTH = process.env.PROXY_AUTH || '';
+const PRESETS = {
+    mp: {
+        Referer: "https://mp.weixin.qq.com",
+    },
+};
 
-const allowedHosts = new Set([
-    'mp.weixin.qq.com',
-    'mmbiz.qpic.cn',
-    'mmbiz.qlogo.cn',
-    'res.wx.qq.com',
-    'mpvideo.qpic.cn',
-    'vweixinthumb.tc.qq.com',
-]);
 
-function writeJson(res, status, data) {
-    res.writeHead(status, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET,OPTIONS',
-        'Access-Control-Allow-Headers': '*',
-        'Cache-Control': 'no-store',
+function error(msg, status = 400) {
+    return new Response(msg, {
+        status: status,
     });
-    res.end(JSON.stringify(data));
 }
 
-const server = http.createServer(async (req, res) => {
-    if (!req.url) {
-        return writeJson(res, 400, { error: 'missing request url' });
-    }
 
-    if (req.method === 'OPTIONS') {
-        res.writeHead(204, {
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Methods': 'GET,OPTIONS',
-            'Access-Control-Allow-Headers': '*',
-            'Cache-Control': 'no-store',
-        });
-        res.end();
-        return;
-    }
+/**
+ * 解析请求
+ */
+async function parseRequest(req) {
+    const origin = req.headers.get("origin") || '*';
 
-    if (req.method !== 'GET') {
-        return writeJson(res, 405, { error: 'method not allowed' });
-    }
+    // 代理目标的请求参数
+    let targetURL = '';
+    let targetMethod = "GET";
+    let targetBody = '';
+    let targetHeaders = {};
+    let preset = '';
 
-    try {
-        const incoming = new URL(req.url, `http://${req.headers.host}`);
-        const target = incoming.searchParams.get('url');
-        const headersRaw = incoming.searchParams.get('headers');
-        const authorization = incoming.searchParams.get('authorization') || '';
-
-        if (!target) {
-            return writeJson(res, 400, { error: 'missing query parameter: url' });
+    const method = req.method.toLowerCase();
+    if (method === "get") {
+        // GET
+        // ?url=${encodeURIComponent(https://example.com?a=b)}&method=GET&headers=${encodeURIComponent(JSON.stringify(headers))}
+        const {searchParams} = new URL(req.url);
+        if (searchParams.has("url")) {
+            targetURL = decodeURIComponent(searchParams.get("url"));
         }
-
-        if (PROXY_AUTH && authorization !== PROXY_AUTH) {
-            return writeJson(res, 403, { error: 'invalid authorization' });
+        if (searchParams.has("method")) {
+            targetMethod = searchParams.get("method");
         }
-
-        const targetUrl = new URL(target);
-
-        if (!['http:', 'https:'].includes(targetUrl.protocol)) {
-            return writeJson(res, 400, { error: 'unsupported protocol' });
+        if (searchParams.has("body")) {
+            targetBody = decodeURIComponent(searchParams.get("body"));
         }
-
-        if (!allowedHosts.has(targetUrl.hostname)) {
-            return writeJson(res, 403, {
-                error: 'target host is not allowed',
-                host: targetUrl.hostname,
-            });
-        }
-
-        let extraHeaders = {};
-        if (headersRaw) {
+        if (searchParams.has("headers")) {
             try {
-                extraHeaders = JSON.parse(headersRaw);
-            } catch {
-                return writeJson(res, 400, { error: 'invalid headers json' });
+                targetHeaders = JSON.parse(
+                    decodeURIComponent(searchParams.get("headers")),
+                );
+            } catch (_) {
+                throw new Error("headers not valid");
             }
         }
-
-        const upstreamHeaders = new Headers();
-
-        for (const [key, value] of Object.entries(extraHeaders)) {
-            if (typeof value === 'string' && value.length > 0) {
-                upstreamHeaders.set(key, value);
-            }
+        if (searchParams.has("preset")) {
+            preset = decodeURIComponent(searchParams.get("preset"));
         }
-
-        if (!upstreamHeaders.has('user-agent')) {
-            upstreamHeaders.set(
-                'user-agent',
-                'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
-            );
+    } else if (method === "post") {
+        // POST
+        /**
+         * payload(json):
+         * {
+         *   url: 'https://example.com',
+         *   method: 'PUT',
+         *   body: 'a=1&b=2',
+         *   headers: {
+         *     Cookie: 'name=root'
+         *   },
+         *   preset: '',
+         * }
+         */
+        const payload = await req.json();
+        if (payload.url) {
+            targetURL = payload.url;
         }
-
-        if (!upstreamHeaders.has('referer')) {
-            upstreamHeaders.set('referer', 'https://mp.weixin.qq.com/');
+        if (payload.method) {
+            targetMethod = payload.method;
         }
-
-        if (!upstreamHeaders.has('origin')) {
-            upstreamHeaders.set('origin', 'https://mp.weixin.qq.com');
+        if (payload.body) {
+            targetBody = payload.body;
         }
-
-        const upstream = await fetch(targetUrl, {
-            method: 'GET',
-            headers: upstreamHeaders,
-            redirect: 'follow',
-        });
-
-        const responseHeaders = {
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Methods': 'GET,OPTIONS',
-            'Access-Control-Allow-Headers': '*',
-            'Cache-Control': 'no-store',
-            'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
-        };
-
-        res.writeHead(upstream.status, responseHeaders);
-
-        const arrayBuffer = await upstream.arrayBuffer();
-        res.end(Buffer.from(arrayBuffer));
-    } catch (error) {
-        return writeJson(res, 500, {
-            error: 'proxy request failed',
-            detail: error instanceof Error ? error.message : String(error),
-        });
+        if (payload.headers) {
+            targetHeaders = payload.headers;
+        }
+        if (payload.preset) {
+            preset = payload.preset;
+        }
+    } else {
+        throw new Error("Method not implemented");
     }
-});
 
-server.listen(PORT, HOST, () => {
-    console.log(`local proxy listening on http://${HOST}:${PORT}`);
-});
+    if (!targetURL) {
+        throw new Error("URL not found");
+    }
+    if (!/^https?:\/\//.test(targetURL)) {
+        throw new Error("URL not valid");
+    }
+    if (targetMethod === "GET" && targetBody) {
+        throw new Error("GET method can't has body");
+    }
+    if (Object.prototype.toString.call(targetHeaders) !== "[object Object]") {
+        throw new Error("Headers not valid");
+    }
+    if (!targetHeaders["User-Agent"]) {
+        targetHeaders["User-Agent"] = UA;
+    }
+
+    // 增加预设
+    if (preset in PRESETS) {
+        Object.assign(targetHeaders, PRESETS[preset]);
+    }
+
+    return {
+        origin,
+        targetURL,
+        targetMethod,
+        targetBody,
+        targetHeaders,
+    };
+}
+
+/**
+ * 代理请求
+ */
+function wfetch(url, method, body, headers = {}) {
+    return fetch(url, {
+        method: method,
+        body: body || undefined,
+        headers: {
+            ...headers,
+        },
+    });
+}
+
+export default {
+    async fetch(request) {
+        try {
+            const {
+                origin,
+                targetURL,
+                targetMethod,
+                targetBody,
+                targetHeaders,
+            } = await parseRequest(request);
+
+            // 代理请求
+            const response = await wfetch(
+                targetURL,
+                targetMethod,
+                targetBody,
+                targetHeaders,
+            );
+
+            return new Response(response.body, {
+                headers: {
+                    "Access-Control-Allow-Origin": origin,
+                    "Access-Control-Max-Age": "86400",
+                    "Content-Type": response.headers.get("Content-Type"),
+                },
+            });
+        } catch (err) {
+            return error(err.message);
+        }
+    }
+}

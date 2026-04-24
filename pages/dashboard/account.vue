@@ -2,6 +2,11 @@
 import { formatTimeStamp } from '#shared/utils/helpers';
 import { getAccountSyncIntervalMs } from '#shared/utils/sync-intervals';
 import { getArticleList } from '~/apis';
+import {
+    type CandidateAccountSummary,
+    deleteCandidateArticlesByFakeid,
+    fetchCandidateAccounts,
+} from '~/apis/candidates';
 import { deleteServerArticlesByFakeid, fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
 import GlobalSearchAccountDialog from '~/components/global/SearchAccountDialog.vue';
 import ConfirmModal from '~/components/modal/Confirm.vue';
@@ -50,6 +55,21 @@ function mapServerAccountSummaryToRow(account: ServerArticleAccountRow): Managed
         count: account.article_count,
         articles: account.article_count,
         total_count: account.article_count,
+        nickname: account.nickname,
+        round_head_img: account.round_head_img,
+        create_time: account.latest_create_time,
+        update_time: account.latest_create_time,
+        last_update_time: account.latest_create_time,
+    };
+}
+
+function mapCandidateAccountSummaryToRow(account: CandidateAccountSummary): ManagedAccountRow {
+    return {
+        fakeid: account.fakeid,
+        completed: true,
+        count: account.candidate_count,
+        articles: 0,
+        total_count: account.candidate_count,
         nickname: account.nickname,
         round_head_img: account.round_head_img,
         create_time: account.latest_create_time,
@@ -124,7 +144,7 @@ async function onSelectAccount(account: AccountInfo) {
         });
         await loadAccountArticle(row, false);
         await refresh();
-        toast.success('公众号添加成功', `已成功添加公众号【${account.nickname}】，并同步了第一页的文章数据`);
+        toast.success('公众号添加成功', `已成功添加公众号【${account.nickname}】，并同步了第一页文章到待筛选库`);
         // 通知 Credentials 面板按钮立即变更为“已添加”
         accountEventBus.emit('account-added', { fakeid: account.fakeid });
     } finally {
@@ -201,17 +221,26 @@ function rejectLoadAccountArticle(e: any, promise: PromiseInstance) {
 }
 
 async function updateRow(fakeid: string, overrides: Partial<ManagedAccountRow> = {}) {
-    const summaries = await fetchServerArticleAccounts();
-    const summary = summaries.accounts.find(item => item.fakeid === fakeid);
-    const nextRow = summary
+    const [articleSummaries, candidateSummaries] = await Promise.all([
+        fetchServerArticleAccounts(),
+        fetchCandidateAccounts(),
+    ]);
+    const articleSummary = articleSummaries.accounts.find(item => item.fakeid === fakeid);
+    const candidateSummary = candidateSummaries.accounts.find(item => item.fakeid === fakeid);
+    const nextRow = articleSummary
         ? {
-              ...mapServerAccountSummaryToRow(summary),
+              ...mapServerAccountSummaryToRow(articleSummary),
               ...overrides,
           }
-        : {
-              ...createManagedAccountRow({ fakeid }),
-              ...overrides,
-          };
+        : candidateSummary
+          ? {
+                ...mapCandidateAccountSummaryToRow(candidateSummary),
+                ...overrides,
+            }
+          : {
+                ...createManagedAccountRow({ fakeid }),
+                ...overrides,
+            };
 
     const existing = globalRowData.value.find(item => item.fakeid === fakeid);
     if (existing) {
@@ -304,7 +333,7 @@ async function loadSelectedAccountArticle() {
         for (const account of rows) {
             await loadAccountArticle(account);
         }
-        toast.success(`已成功同步 ${rows.length} 个公众号`);
+        toast.success(`已成功同步 ${rows.length} 个公众号到待筛选库`);
     } catch (e: any) {
         toast.error('同步失败', e.message);
     }
@@ -370,7 +399,7 @@ async function syncAccount(row: ManagedAccountRow) {
     isCanceled.value = false;
     loadAccountArticle(row)
         .then(() => {
-            toast.success('同步完成', `公众号【${row.nickname}】的文章已同步完毕`);
+            toast.success('同步完成', `公众号【${row.nickname}】的文章已同步到待筛选库`);
         })
         .catch(e => {
             toast.error('同步失败', e.message);
@@ -385,8 +414,27 @@ function stopAccountSync() {
 }
 
 async function refresh() {
-    const response = await fetchServerArticleAccounts();
-    globalRowData.value = response.accounts.map(mapServerAccountSummaryToRow);
+    const [articleResponse, candidateResponse] = await Promise.all([
+        fetchServerArticleAccounts(),
+        fetchCandidateAccounts(),
+    ]);
+    const rows = articleResponse.accounts.map(mapServerAccountSummaryToRow);
+    const rowByFakeid = new Map(rows.map(row => [row.fakeid, row]));
+
+    for (const candidateAccount of candidateResponse.accounts) {
+        const existing = rowByFakeid.get(candidateAccount.fakeid);
+        if (existing) {
+            existing.count += candidateAccount.candidate_count;
+            existing.total_count = Math.max(existing.total_count, existing.count);
+            existing.update_time = Math.max(existing.update_time || 0, candidateAccount.latest_create_time);
+            existing.last_update_time = Math.max(existing.last_update_time || 0, candidateAccount.latest_create_time);
+            continue;
+        }
+
+        rows.push(mapCandidateAccountSummaryToRow(candidateAccount));
+    }
+
+    globalRowData.value = rows;
     reconcileSelectedAccounts();
 }
 
@@ -406,6 +454,7 @@ function deleteSelectedAccounts() {
                 isDeleting.value = true;
                 for (const fakeid of ids) {
                     await deleteServerArticlesByFakeid(fakeid);
+                    await deleteCandidateArticlesByFakeid(fakeid);
                 }
                 // 通知 Credentials 面板这些公众号已被移除
                 ids.forEach(fakeid => accountEventBus.emit('account-removed', { fakeid: fakeid }));
@@ -450,7 +499,7 @@ async function handleFileChange(evt: Event) {
                 await loadAccountArticle(row, false);
             }
             await refresh();
-            toast.success('导入公众号', `成功导入并同步了 ${infos.length} 个公众号`);
+            toast.success('导入公众号', `成功导入 ${infos.length} 个公众号，并同步文章到待筛选库`);
         } catch (error) {
             console.error('导入公众号时 JSON 解析失败:', error);
             toast.error('导入公众号', (error as Error).message);

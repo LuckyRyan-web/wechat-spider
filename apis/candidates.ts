@@ -1,3 +1,5 @@
+import type { CandidateArticleRow } from '#shared/utils/candidate-articles';
+
 export interface CandidateArticle {
     id: string;
     fakeid: string;
@@ -42,8 +44,20 @@ export async function fetchCandidateAccounts(): Promise<CandidateAccountsRespons
     return $fetch<CandidateAccountsResponse>('/api/candidates/accounts');
 }
 
+export async function saveCandidateArticles(
+    candidates: CandidateArticleRow[]
+): Promise<{ success: boolean; new_count: number; total_received: number }> {
+    return $fetch('/api/candidates', { method: 'POST', body: { candidates } });
+}
+
 export async function dismissCandidates(ids: string[]): Promise<{ success: boolean; deleted: number }> {
     return $fetch('/api/candidates/dismiss', { method: 'POST', body: { ids } });
+}
+
+export async function deleteCandidateArticlesByFakeid(
+    fakeid: string
+): Promise<{ success: boolean; deleted_count: number }> {
+    return $fetch('/api/candidates/by-fakeid', { method: 'DELETE', query: { fakeid } });
 }
 
 export async function collectArticles(ids: string[]): Promise<{ collected: number; pipeline_started: boolean }> {

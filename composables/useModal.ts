@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import { computed, getCurrentInstance } from 'vue';
+import { computed, getCurrentInstance, markRaw } from 'vue';
 
 interface ModalEntry {
     id: string;
@@ -46,7 +46,7 @@ export default function useModal() {
             ...stack.value,
             {
                 id: createModalId(),
-                component,
+                component: markRaw(component),
                 props: options.props || {},
             },
         ];

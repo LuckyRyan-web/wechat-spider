@@ -1,4 +1,4 @@
-import { getDb } from './index';
+import { getDb } from './index.ts';
 
 export interface CandidateRow {
     id: string;
@@ -21,6 +21,31 @@ export interface CandidateAccountSummary {
     round_head_img: string;
     candidate_count: number;
     latest_create_time: number;
+}
+
+interface CandidateAccountSummarySqlRow {
+    fakeid: string;
+    watch_nickname: string;
+    watch_round_head_img: string;
+    candidate_count: number;
+    latest_create_time: number;
+    latest_raw_json: string;
+}
+
+function parseCandidateRawJson(rawJson?: string | null): { accountName: string; roundHeadImg: string } {
+    if (!rawJson) {
+        return { accountName: '', roundHeadImg: '' };
+    }
+
+    try {
+        const raw = JSON.parse(rawJson) as { accountName?: unknown; round_head_img?: unknown };
+        return {
+            accountName: typeof raw.accountName === 'string' ? raw.accountName : '',
+            roundHeadImg: typeof raw.round_head_img === 'string' ? raw.round_head_img : '',
+        };
+    } catch {
+        return { accountName: '', roundHeadImg: '' };
+    }
 }
 
 /**
@@ -99,20 +124,42 @@ export function getCandidateCount(fakeid?: string): number {
  */
 export function getCandidateAccountSummaries(): CandidateAccountSummary[] {
     const db = getDb();
-    return db
+    const rows = db
         .prepare(`
         SELECT
-            c.fakeid,
-            COALESCE(w.nickname, '') as nickname,
-            COALESCE(w.round_head_img, '') as round_head_img,
-            COUNT(*) as candidate_count,
-            MAX(c.create_time) as latest_create_time
-        FROM article_candidates c
-        LEFT JOIN watch_accounts w ON c.fakeid = w.fakeid
-        GROUP BY c.fakeid
-        ORDER BY candidate_count DESC
+            grouped.fakeid,
+            COALESCE(w.nickname, '') as watch_nickname,
+            COALESCE(w.round_head_img, '') as watch_round_head_img,
+            grouped.candidate_count,
+            grouped.latest_create_time,
+            COALESCE(latest.raw_json, '') as latest_raw_json
+        FROM (
+            SELECT fakeid, COUNT(*) as candidate_count, MAX(create_time) as latest_create_time
+            FROM article_candidates
+            GROUP BY fakeid
+        ) grouped
+        LEFT JOIN article_candidates latest ON latest.id = (
+            SELECT id
+            FROM article_candidates
+            WHERE fakeid = grouped.fakeid
+            ORDER BY create_time DESC, fetched_at DESC
+            LIMIT 1
+        )
+        LEFT JOIN watch_accounts w ON grouped.fakeid = w.fakeid
+        ORDER BY grouped.candidate_count DESC
     `)
-        .all() as CandidateAccountSummary[];
+        .all() as CandidateAccountSummarySqlRow[];
+
+    return rows.map(row => {
+        const fallback = parseCandidateRawJson(row.latest_raw_json);
+        return {
+            fakeid: row.fakeid,
+            nickname: row.watch_nickname || fallback.accountName || row.fakeid,
+            round_head_img: row.watch_round_head_img || fallback.roundHeadImg,
+            candidate_count: row.candidate_count,
+            latest_create_time: row.latest_create_time,
+        };
+    });
 }
 
 /**
@@ -134,13 +181,31 @@ export function deleteCandidates(ids: string[]): number {
     return result.changes;
 }
 
+export function deleteCandidatesByFakeid(fakeid: string): number {
+    const db = getDb();
+    const result = db.prepare('DELETE FROM article_candidates WHERE fakeid = ?').run(fakeid);
+    return result.changes;
+}
+
 /**
  * Atomically move candidates to articles table and delete from candidates.
  * Returns the number of new articles inserted.
  */
 export function collectCandidatesToArticles(
     ids: string[],
-    toArticleRows: (candidates: CandidateRow[]) => { id: string; fakeid: string; aid: string; title: string; link: string; digest: string; cover: string; create_time: number; update_time: number; is_deleted: number; raw_json: string }[]
+    toArticleRows: (candidates: CandidateRow[]) => {
+        id: string;
+        fakeid: string;
+        aid: string;
+        title: string;
+        link: string;
+        digest: string;
+        cover: string;
+        create_time: number;
+        update_time: number;
+        is_deleted: number;
+        raw_json: string;
+    }[]
 ): { candidates: CandidateRow[]; newCount: number } {
     const db = getDb();
     let candidates: CandidateRow[] = [];
@@ -148,7 +213,9 @@ export function collectCandidatesToArticles(
 
     const run = db.transaction(() => {
         const placeholders = ids.map(() => '?').join(',');
-        candidates = db.prepare(`SELECT * FROM article_candidates WHERE id IN (${placeholders})`).all(...ids) as CandidateRow[];
+        candidates = db
+            .prepare(`SELECT * FROM article_candidates WHERE id IN (${placeholders})`)
+            .all(...ids) as CandidateRow[];
         if (candidates.length === 0) return;
 
         const articleRows = toArticleRows(candidates);

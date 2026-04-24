@@ -1,6 +1,6 @@
+import { buildCandidateArticleRows } from '#shared/utils/candidate-articles';
 import { request } from '#shared/utils/request';
-import { buildServerArticleRows } from '#shared/utils/server-articles';
-import { saveServerArticles } from '~/apis/server';
+import { saveCandidateArticles } from '~/apis/candidates';
 import { ACCOUNT_LIST_PAGE_SIZE, ARTICLE_LIST_PAGE_SIZE } from '~/config';
 import type { CommentResponse } from '~/types/comment';
 import type { ParsedCredential } from '~/types/credential';
@@ -58,15 +58,9 @@ export async function getArticleList(
 
         if (articles.length > 0) {
             try {
-                await saveServerArticles(
-                    buildServerArticleRows(account.fakeid, articles, article => ({
-                        ...article,
-                        accountName: account.nickname || '',
-                        round_head_img: account.round_head_img || '',
-                    }))
-                );
+                await saveCandidateArticles(buildCandidateArticleRows(account, articles, 'search'));
             } catch (e) {
-                console.error('写入服务端文章缓存失败:', e);
+                console.error('写入服务端待筛选文章缓存失败:', e);
             }
         }
         return [articles, isCompleted, publish_page.total_count];

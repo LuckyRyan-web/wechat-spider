@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const modalFiles = ['Login.vue', 'Confirm.vue', 'QQGroup.vue'];
+const modalComposable = readFileSync(new URL('../composables/useModal.ts', import.meta.url), 'utf8');
 
 test('global stack modals explicitly open their Nuxt UI modal root', () => {
     for (const filename of modalFiles) {
@@ -15,4 +16,9 @@ test('global stack modals explicitly open their Nuxt UI modal root', () => {
             `${filename} should pass open/default-open to UModal when rendered by GlobalModalHost`
         );
     }
+});
+
+test('global modal stack stores component definitions as raw values', () => {
+    assert.match(modalComposable, /import\s+\{[^}]*\bmarkRaw\b[^}]*\}\s+from 'vue'/);
+    assert.match(modalComposable, /component:\s*markRaw\(component\)/);
 });

@@ -43,23 +43,30 @@ export default defineEventHandler(async event => {
     const { setActiveAuthKey } = await import('~/server/services/session');
     await setActiveAuthKey(authKey);
 
-    const { nick_name, head_img } = await request(`/api/web/mp/info`, {
-        headers: {
-            Cookie: `auth-key=${authKey}`,
-        },
-    });
-    if (!nick_name) {
-        return {
-            err: '获取公众号昵称失败，请稍后重试',
-        };
+    let nick_name = '';
+    let head_img = '';
+    try {
+        const info = await request<{ nick_name?: string; head_img?: string }>(`/api/web/mp/info`, {
+            headers: {
+                Cookie: `auth-key=${authKey}`,
+            },
+        });
+        nick_name = info.nick_name || '';
+        head_img = info.head_img || '';
+    } catch {
+        console.warn('[login] 获取公众号信息失败，使用默认登录状态');
     }
 
     const body = JSON.stringify({
-        nickname: nick_name,
+        nickname: nick_name || '已登录公众号',
         avatar: head_img,
         expires: dayjs().add(4, 'days').toString(),
     });
-    const headers = new Headers(response.headers);
-    headers.set('Content-Length', new TextEncoder().encode(body).length.toString());
+    const headers = new Headers({
+        'Content-Type': 'application/json; charset=utf-8',
+    });
+    response.headers.getSetCookie().forEach(cookie => {
+        headers.append('Set-Cookie', cookie);
+    });
     return new Response(body, { headers: headers });
 });

@@ -1,8 +1,10 @@
-import { StorageSerializers } from '@vueuse/core';
+import { createGlobalState, StorageSerializers, useLocalStorage } from '@vueuse/core';
 import type { LoginAccount } from '~/types/types';
 
-export default () => {
-    return useLocalStorage<LoginAccount>('login', null, {
+const useSharedLoginAccount = createGlobalState(() => {
+    return useLocalStorage<LoginAccount | null>('login', null, {
         serializer: StorageSerializers.object,
     });
-};
+});
+
+export default () => useSharedLoginAccount();
