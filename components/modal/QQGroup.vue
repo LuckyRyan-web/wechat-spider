@@ -9,7 +9,7 @@ function onClose() {
 </script>
 
 <template>
-    <UModal :dismissible="false">
+    <UModal default-open :dismissible="false">
         <template #content>
             <UCard>
                 <template #header>
