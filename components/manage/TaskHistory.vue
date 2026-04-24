@@ -87,10 +87,9 @@ function parseResult(result: string | null): string {
   if (!result) return '-';
   try {
     const parsed = JSON.parse(result);
-    const newArticles = parsed.newArticles ?? parsed.new_articles;
-    const newHtml = parsed.newHtml ?? parsed.new_html;
-    if (newArticles !== undefined) {
-      return `新文章: ${newArticles}, HTML: ${newHtml || 0}`;
+    const newCandidates = parsed.newCandidates ?? parsed.new_candidates;
+    if (newCandidates !== undefined) {
+      return `新候选: ${newCandidates}`;
     }
     if (parsed.analyzed !== undefined) {
       const stoppedDueToQuota = parsed.stoppedDueToQuota ?? parsed.stopped_due_to_quota;
