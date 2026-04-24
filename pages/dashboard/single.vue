@@ -81,7 +81,7 @@ const columnVisibility = useLocalStorage<ColumnVisibilityState>(
 const visibleColumns = computed(() => getVisibleTableColumns(tableColumns, columnVisibility.value));
 const previewArticleRef = ref<typeof PreviewArticle | null>(null);
 
-function normalizeUrl (url: string) {
+function normalizeUrl(url: string) {
     const trimmed = url.trim();
     if (!trimmed) throw new Error('链接不能为空');
     const hasProtocol = /^https?:\/\//i.test(trimmed);
@@ -93,7 +93,7 @@ function normalizeUrl (url: string) {
     return parsed.toString();
 }
 
-function parseUrlParams (url: string) {
+function parseUrlParams(url: string) {
     const parsed = new URL(url);
     const params = parsed.searchParams;
     const fakeid = params.get('__biz') || SINGLE_ARTICLE_FAKEID;
@@ -102,17 +102,17 @@ function parseUrlParams (url: string) {
     return { fakeid, mid: Number(mid), idx: Number(idx) || 1 };
 }
 
-function hasStoredMetadata (row: Partial<ArticleMetadata>) {
+function hasStoredMetadata(row: Partial<ArticleMetadata>) {
     return ['readNum', 'oldLikeNum', 'shareNum', 'likeNum', 'commentNum'].some(key => {
         return typeof row[key as keyof ArticleMetadata] === 'number';
     });
 }
 
-function resolveArticleTitle (...titles: Array<string | undefined>) {
+function resolveArticleTitle(...titles: Array<string | undefined>) {
     return titles.find(title => title && title !== '未命名文章') || titles.find(Boolean) || '未命名文章';
 }
 
-function parseSingleArticleRaw (rawJson: string): Partial<SingleArticleRow> {
+function parseSingleArticleRaw(rawJson: string): Partial<SingleArticleRow> {
     try {
         return JSON.parse(rawJson) as Partial<SingleArticleRow>;
     } catch (error) {
@@ -121,7 +121,7 @@ function parseSingleArticleRaw (rawJson: string): Partial<SingleArticleRow> {
     }
 }
 
-function mapServerRowToSingleArticleRow (row: ServerSingleArticleRow): SingleArticleRow {
+function mapServerRowToSingleArticleRow(row: ServerSingleArticleRow): SingleArticleRow {
     const raw = parseSingleArticleRaw(row.raw_json);
     const { mid, idx } = parseUrlParams(row.link);
 
@@ -145,17 +145,17 @@ function mapServerRowToSingleArticleRow (row: ServerSingleArticleRow): SingleArt
         is_deleted: Boolean(row.is_deleted),
         ...(hasStoredMetadata(raw)
             ? {
-                readNum: raw.readNum,
-                oldLikeNum: raw.oldLikeNum,
-                shareNum: raw.shareNum,
-                likeNum: raw.likeNum,
-                commentNum: raw.commentNum,
-            }
+                  readNum: raw.readNum,
+                  oldLikeNum: raw.oldLikeNum,
+                  shareNum: raw.shareNum,
+                  likeNum: raw.likeNum,
+                  commentNum: raw.commentNum,
+              }
             : {}),
     };
 }
 
-async function ensureLocalHtmlCache (row: SingleArticleRow) {
+async function ensureLocalHtmlCache(row: SingleArticleRow) {
     if (!row.contentDownload) {
         return null;
     }
@@ -174,7 +174,7 @@ async function ensureLocalHtmlCache (row: SingleArticleRow) {
     }
 }
 
-async function loadSingleArticleRows () {
+async function loadSingleArticleRows() {
     const rows: SingleArticleRow[] = [];
     const pageSize = 200;
     let offset = 0;
@@ -197,7 +197,7 @@ onMounted(() => {
     });
 });
 
-function createRow (url: string): SingleArticleRow {
+function createRow(url: string): SingleArticleRow {
     const { fakeid, mid, idx } = parseUrlParams(url);
     const timestamp = dayjs().unix();
     const aid = `${mid}_${idx}`;
@@ -225,7 +225,7 @@ function createRow (url: string): SingleArticleRow {
     };
 }
 
-async function addArticle () {
+async function addArticle() {
     try {
         const normalized = normalizeUrl(inputUrl.value);
         if (globalRowData.value.some(row => row.link === normalized)) {
@@ -242,7 +242,7 @@ async function addArticle () {
     }
 }
 
-function buildVirtualArticle (row: SingleArticleRow): AppMsgExWithFakeID {
+function buildVirtualArticle(row: SingleArticleRow): AppMsgExWithFakeID {
     return {
         fakeid: row.fakeid,
         _status: row._status || '',
@@ -278,7 +278,7 @@ function buildVirtualArticle (row: SingleArticleRow): AppMsgExWithFakeID {
     };
 }
 
-async function syncSingleArticleToServer (row: SingleArticleRow, article: AppMsgExWithFakeID) {
+async function syncSingleArticleToServer(row: SingleArticleRow, article: AppMsgExWithFakeID) {
     try {
         await saveServerArticles([buildServerArticleRow(row.fakeid, article, row)]);
     } catch (error) {
@@ -286,12 +286,12 @@ async function syncSingleArticleToServer (row: SingleArticleRow, article: AppMsg
     }
 }
 
-async function persistSingleArticleRow (row: SingleArticleRow) {
+async function persistSingleArticleRow(row: SingleArticleRow) {
     const article = buildVirtualArticle(row);
     await syncSingleArticleToServer(row, article);
 }
 
-function updateRow (article: SingleArticleRow) {
+function updateRow(article: SingleArticleRow) {
     const current = globalRowData.value.find(row => row.id === article.id);
     if (current) {
         Object.assign(current, article);
@@ -300,12 +300,12 @@ function updateRow (article: SingleArticleRow) {
 }
 
 const selectedArticles = ref<SingleArticleRow[]>([]);
-function reconcileSelectedArticles () {
+function reconcileSelectedArticles() {
     const selectedIds = new Set(selectedArticles.value.map(article => article.id));
     selectedArticles.value = globalRowData.value.filter(article => selectedIds.has(article.id));
 }
 
-function getSelectedRows (): SingleArticleRow[] {
+function getSelectedRows(): SingleArticleRow[] {
     return selectedArticles.value;
 }
 const selectedArticleUrls = computed(() => {
@@ -322,7 +322,7 @@ const {
     total_count: downloadTotalCount,
     download,
 } = useDownloader({
-    onFakeID (url: string, fakeid: string) {
+    onFakeID(url: string, fakeid: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.fakeid = fakeid;
@@ -331,7 +331,7 @@ const {
             void persistSingleArticleRow(article);
         }
     },
-    async onContent (url: string) {
+    async onContent(url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.contentDownload = true;
@@ -344,7 +344,7 @@ const {
             console.warn(`${url} not found in table data when update contentDownload`);
         }
     },
-    onStatusChange (url: string, status: string) {
+    onStatusChange(url: string, status: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article._status = status;
@@ -353,7 +353,7 @@ const {
             void persistSingleArticleRow(article);
         }
     },
-    onDelete (url: string) {
+    onDelete(url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.is_deleted = true;
@@ -363,7 +363,7 @@ const {
             void persistSingleArticleRow(article);
         }
     },
-    onMetadata (url: string, metadata: DownloadMetadata) {
+    onMetadata(url: string, metadata: DownloadMetadata) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.readNum = metadata.readNum;
@@ -385,7 +385,7 @@ const {
             console.warn(`${url} not found in table data when update metadata`);
         }
     },
-    onComment (url: string) {
+    onComment(url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.commentDownload = true;
@@ -397,7 +397,7 @@ const {
     },
 });
 
-async function downloadRows (targetRows: SingleArticleRow[], options: { silent?: boolean } = {}) {
+async function downloadRows(targetRows: SingleArticleRow[], options: { silent?: boolean } = {}) {
     const { silent = false } = options;
     if (targetRows.length === 0) {
         if (!silent) {
@@ -417,7 +417,7 @@ async function downloadRows (targetRows: SingleArticleRow[], options: { silent?:
     await download('html', urls);
 }
 
-async function updateRowFromHtml (row: SingleArticleRow) {
+async function updateRowFromHtml(row: SingleArticleRow) {
     const cache = await ensureLocalHtmlCache(row);
     if (!cache) return;
     const html = cache.html;
@@ -455,7 +455,7 @@ async function updateRowFromHtml (row: SingleArticleRow) {
     await persistSingleArticleRow(row);
 }
 
-async function previewRow (row: SingleArticleRow) {
+async function previewRow(row: SingleArticleRow) {
     if (!row.contentDownload) {
         toast.warning('提示', '请先抓取该文章内容');
         return;
@@ -472,11 +472,11 @@ const {
     exportFile,
 } = useExporter();
 
-async function deleteRowData (row: SingleArticleRow) {
+async function deleteRowData(row: SingleArticleRow) {
     await deleteServerArticle(row.link);
 }
 
-async function removeRows () {
+async function removeRows() {
     const selectedRows = getSelectedRows();
     if (selectedRows.length === 0) {
         toast.info('提示', '请选择要移除的文章');

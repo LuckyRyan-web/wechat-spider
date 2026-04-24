@@ -1,4 +1,4 @@
-import { getArticlesWithAnalysis, type AnalysisArticleFilters } from '~/server/db/analysis';
+import { type AnalysisArticleFilters, getArticlesWithAnalysis } from '~/server/db/analysis';
 
 export default defineEventHandler(event => {
     const query = getQuery<{

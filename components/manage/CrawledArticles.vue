@@ -148,7 +148,7 @@ const selectedAccountLabel = computed(() => {
     return accounts.value.find(account => account.fakeid === selectedFakeid.value)?.nickname || '当前公众号';
 });
 
-async function loadAccounts () {
+async function loadAccounts() {
     accountsLoading.value = true;
     try {
         const res = await fetchServerArticleAccounts();
@@ -170,7 +170,7 @@ async function loadAccounts () {
     }
 }
 
-async function loadArticles () {
+async function loadArticles() {
     loading.value = true;
     try {
         const offset = (page.value - 1) * pageSize;
@@ -190,12 +190,12 @@ async function loadArticles () {
     }
 }
 
-function formatTime (ts: number): string {
+function formatTime(ts: number): string {
     if (!ts) return '-';
     return new Date(ts * 1000).toLocaleString('zh-CN');
 }
 
-async function previewArticle (row: ServerArticleRow) {
+async function previewArticle(row: ServerArticleRow) {
     previewTitle.value = row.title;
     previewHtml.value = '';
     previewOpen.value = true;
@@ -214,7 +214,7 @@ async function previewArticle (row: ServerArticleRow) {
     }
 }
 
-function normalizeRawWechatHtmlForPreview (html: string) {
+function normalizeRawWechatHtmlForPreview(html: string) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
     doc.querySelector('#js_content')?.removeAttribute('style');
@@ -222,7 +222,7 @@ function normalizeRawWechatHtmlForPreview (html: string) {
     return doc.documentElement.outerHTML;
 }
 
-async function viewAnalysis (row: ServerArticleRow) {
+async function viewAnalysis(row: ServerArticleRow) {
     analysisTitle.value = row.title;
     analysisUrl.value = row.link;
     analysisResults.value = [];
@@ -237,7 +237,7 @@ async function viewAnalysis (row: ServerArticleRow) {
     }
 }
 
-async function runAnalysis (force = false) {
+async function runAnalysis(force = false) {
     if (!analysisUrl.value) return;
     analysisTriggering.value = true;
     try {
@@ -252,12 +252,12 @@ async function runAnalysis (force = false) {
     }
 }
 
-function buildDeleteConfirmMessage (count: number, title?: string) {
+function buildDeleteConfirmMessage(count: number, title?: string) {
     const target = count === 1 && title ? `《${title}》` : `已选中的 ${count} 篇文章`;
     return `确定删除${target}吗？\n这会同时删除文章记录、HTML 正文缓存和 AI 分析结果。`;
 }
 
-async function reloadAfterDelete () {
+async function reloadAfterDelete() {
     selectedArticles.value = [];
     await loadAccounts();
     await loadArticles();
@@ -267,7 +267,7 @@ async function reloadAfterDelete () {
     }
 }
 
-async function deleteArticle (row: ServerArticleRow) {
+async function deleteArticle(row: ServerArticleRow) {
     if (bulkDeleting.value || deletingLinks.value.includes(row.link)) return;
     if (!confirm(buildDeleteConfirmMessage(1, row.title))) return;
 
@@ -285,7 +285,7 @@ async function deleteArticle (row: ServerArticleRow) {
     }
 }
 
-async function deleteSelectedArticles () {
+async function deleteSelectedArticles() {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要删除的文章');
         return;
@@ -307,18 +307,18 @@ async function deleteSelectedArticles () {
     }
 }
 
-function isArticleHtmlDownloading (link: string) {
+function isArticleHtmlDownloading(link: string) {
     return htmlDownloadingLinks.value.includes(link);
 }
 
-function markArticleHtmlDownloaded (link: string) {
+function markArticleHtmlDownloaded(link: string) {
     articles.value = articles.value.map(article => (article.link === link ? { ...article, has_html: 1 } : article));
     selectedArticles.value = selectedArticles.value.map(article =>
         article.link === link ? { ...article, has_html: 1 } : article
     );
 }
 
-async function downloadMissingHtml (targetArticles: ServerArticleRow[]) {
+async function downloadMissingHtml(targetArticles: ServerArticleRow[]) {
     if (htmlDownloading.value) {
         toast.info('提示', '已有正文 HTML 下载任务正在运行');
         return;
@@ -375,7 +375,7 @@ async function downloadMissingHtml (targetArticles: ServerArticleRow[]) {
     }
 }
 
-async function downloadSelectedMissingHtml () {
+async function downloadSelectedMissingHtml() {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要下载正文 HTML 的文章');
         return;
@@ -384,7 +384,7 @@ async function downloadSelectedMissingHtml () {
     await downloadMissingHtml(selectedArticles.value);
 }
 
-async function exportSelectedMarkdown (mode: CrawledMarkdownExportMode) {
+async function exportSelectedMarkdown(mode: CrawledMarkdownExportMode) {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要导出的文章');
         return;
@@ -445,7 +445,7 @@ async function exportSelectedMarkdown (mode: CrawledMarkdownExportMode) {
     }
 }
 
-async function exportSelectedHtml () {
+async function exportSelectedHtml() {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要导出的文章');
         return;
@@ -490,7 +490,7 @@ async function exportSelectedHtml () {
     }
 }
 
-async function exportSelectedPdf () {
+async function exportSelectedPdf() {
     if (selectedArticles.value.length === 0) {
         toast.info('提示', '请先勾选要导出的文章');
         return;
@@ -541,7 +541,7 @@ const analysisLabels: Record<string, string> = {
     style: '风格',
 };
 
-function resetArticleList () {
+function resetArticleList() {
     selectedArticles.value = [];
     if (page.value === 1) {
         loadArticles();

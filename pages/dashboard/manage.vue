@@ -3,17 +3,17 @@ import { websiteName } from '~/config';
 import { dashboardTabsUi } from '~/utils/dashboard-ui';
 
 useHead({
-  title: `任务管理 | ${websiteName}`,
+    title: `任务管理 | ${websiteName}`,
 });
 
 const tabs = [
-  { key: 'watch', label: '监控公众号', icon: 'i-lucide:eye' },
-  { key: 'tasks', label: '任务历史', icon: 'i-lucide:list-checks' },
+    { key: 'watch', label: '监控公众号', icon: 'i-lucide:eye' },
+    { key: 'tasks', label: '任务历史', icon: 'i-lucide:list-checks' },
 ];
 const manageTabsUi = {
-  ...dashboardTabsUi,
-  root: 'flex min-h-0 flex-1 flex-col gap-3',
-  content: 'min-h-0 flex-1 focus:outline-none',
+    ...dashboardTabsUi,
+    root: 'flex min-h-0 flex-1 flex-col gap-3',
+    content: 'min-h-0 flex-1 focus:outline-none',
 };
 </script>
 

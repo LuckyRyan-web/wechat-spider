@@ -1,4 +1,4 @@
-import { upsertArticleHtml, type ArticleHtmlRow } from '~/server/db/html';
+import { type ArticleHtmlRow, upsertArticleHtml } from '~/server/db/html';
 
 export default defineEventHandler(async event => {
     const body = await readBody<ArticleHtmlRow>(event);

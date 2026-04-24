@@ -1,4 +1,4 @@
-import { upsertArticles, type ArticleRow } from '~/server/db/articles';
+import { type ArticleRow, upsertArticles } from '~/server/db/articles';
 
 export default defineEventHandler(async event => {
     const body = await readBody<{ articles: ArticleRow[] }>(event);

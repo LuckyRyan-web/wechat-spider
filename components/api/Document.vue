@@ -3,24 +3,24 @@ import CodeSegment from '~/components/api/CodeSegment.vue';
 import { dashboardCardUi } from '~/utils/dashboard-ui';
 
 interface TParam {
-  name: string;
-  location: string;
-  label: string;
-  required: boolean;
-  default: string;
-  type: string;
-  remark: string;
+    name: string;
+    location: string;
+    label: string;
+    required: boolean;
+    default: string;
+    type: string;
+    remark: string;
 }
 
 interface Props {
-  index: number;
-  name: string;
-  description: string;
-  url: string;
-  method: string;
-  params: TParam[];
-  responseSample: any;
-  remark?: string;
+    index: number;
+    name: string;
+    description: string;
+    url: string;
+    method: string;
+    params: TParam[];
+    responseSample: any;
+    remark?: string;
 }
 defineProps<Props>();
 

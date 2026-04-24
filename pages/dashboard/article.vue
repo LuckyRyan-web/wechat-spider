@@ -69,7 +69,7 @@ const hideDeleted = computed(() => (preferences.value as unknown as Preferences)
 
 const previewArticleRef = ref<typeof PreviewArticle | null>(null);
 
-function preview (article: Article) {
+function preview(article: Article) {
     previewArticleRef.value!.open(article);
 }
 
@@ -82,20 +82,23 @@ const selectedAccount = ref<ServerArticleAccountRow | undefined>();
 
 watch(selectedAccount, newVal => {
     if (newVal) {
-        switchTableData(newVal.fakeid).catch(() => { });
+        switchTableData(newVal.fakeid).catch(() => {});
     } else {
         globalRowData.value = [];
         selectedArticles.value = [];
     }
 });
 
-async function loadAccounts () {
+async function loadAccounts() {
     accountsLoading.value = true;
     try {
         const response = await fetchServerArticleAccounts();
         accounts.value = response.accounts;
 
-        if (!selectedAccount.value || !accounts.value.some(account => account.fakeid === selectedAccount.value?.fakeid)) {
+        if (
+            !selectedAccount.value ||
+            !accounts.value.some(account => account.fakeid === selectedAccount.value?.fakeid)
+        ) {
             selectedAccount.value = accounts.value[0];
         }
 
@@ -108,7 +111,7 @@ async function loadAccounts () {
     }
 }
 
-async function fetchAllServerArticles (fakeid: string) {
+async function fetchAllServerArticles(fakeid: string) {
     const rows = [];
     const pageSize = 200;
     let offset = 0;
@@ -127,7 +130,7 @@ async function fetchAllServerArticles (fakeid: string) {
     return rows;
 }
 
-async function switchTableData (fakeid: string) {
+async function switchTableData(fakeid: string) {
     loading.value = true;
     try {
         const rows = await fetchAllServerArticles(fakeid);
@@ -139,7 +142,7 @@ async function switchTableData (fakeid: string) {
     }
 }
 
-function updateRow (article: Article) {
+function updateRow(article: Article) {
     const current = globalRowData.value.find(item => item.link === article.link);
     if (current) {
         Object.assign(current, article);
@@ -147,7 +150,7 @@ function updateRow (article: Article) {
     }
 }
 
-async function persistArticleState (article: Article) {
+async function persistArticleState(article: Article) {
     try {
         await saveServerArticles([buildServerArticleRow(article.fakeid, article, article)]);
     } catch (error) {
@@ -162,7 +165,7 @@ onMounted(() => {
 });
 
 const selectedArticles = ref<Article[]>([]);
-function reconcileSelectedArticles () {
+function reconcileSelectedArticles() {
     const selectedLinks = new Set(selectedArticles.value.map(article => article.link));
     selectedArticles.value = globalRowData.value.filter(article => selectedLinks.has(article.link));
 }
@@ -190,7 +193,7 @@ const {
     download,
     stop: stopLegacyDownload,
 } = useDownloader({
-    onContent (url: string) {
+    onContent(url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.contentDownload = true;
@@ -202,7 +205,7 @@ const {
             console.warn(`${url} not found in table data when update contentDownload`);
         }
     },
-    onStatusChange (url: string, status: string) {
+    onStatusChange(url: string, status: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article._status = status;
@@ -210,7 +213,7 @@ const {
             void persistArticleState(article);
         }
     },
-    onDelete (url: string) {
+    onDelete(url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.is_deleted = true;
@@ -219,7 +222,7 @@ const {
             void persistArticleState(article);
         }
     },
-    onMetadata (url: string, metadata: DownloadMetadata) {
+    onMetadata(url: string, metadata: DownloadMetadata) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.readNum = metadata.readNum;
@@ -241,7 +244,7 @@ const {
             console.warn(`${url} not found in table data when update metadata`);
         }
     },
-    onComment (url: string) {
+    onComment(url: string) {
         const article = globalRowData.value.find(article => article.link === url);
         if (article) {
             article.commentDownload = true;
@@ -253,7 +256,7 @@ const {
     },
 });
 
-async function downloadMissingHtml (targetArticles: Article[]) {
+async function downloadMissingHtml(targetArticles: Article[]) {
     if (htmlDownloading.value) {
         toast.info('提示', '已有 HTML 下载任务正在运行');
         return;
@@ -318,15 +321,15 @@ async function downloadMissingHtml (targetArticles: Article[]) {
     }
 }
 
-async function downloadSelectedMetadata () {
+async function downloadSelectedMetadata() {
     await download('metadata', selectedArticleUrls.value);
 }
 
-async function downloadSelectedComment () {
+async function downloadSelectedComment() {
     await download('comment', selectedArticleUrls.value);
 }
 
-function stopAnyDownload () {
+function stopAnyDownload() {
     htmlDownloader?.stop();
     stopLegacyDownload();
 }
@@ -353,7 +356,7 @@ const exportTotalCount = computed(() =>
     serverExporting.value ? serverExportTotal.value : legacyExportTotalCount.value
 );
 
-async function exportSelectedLegacy (type: 'excel' | 'json' | 'text' | 'word') {
+async function exportSelectedLegacy(type: 'excel' | 'json' | 'text' | 'word') {
     const exportPreferences = (preferences.value as unknown as Preferences).exportConfig;
     const requiresContent =
         type === 'text' ||
@@ -369,7 +372,7 @@ async function exportSelectedLegacy (type: 'excel' | 'json' | 'text' | 'word') {
     await legacyExportFile(type, selectedArticleUrls.value, requiresContent ? contentNotDownloadedCount.value : 0);
 }
 
-async function exportSelectedHtml () {
+async function exportSelectedHtml() {
     if (contentNotDownloadedCount.value > 0) {
         toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
         return;
@@ -405,7 +408,7 @@ async function exportSelectedHtml () {
     }
 }
 
-async function exportSelectedMarkdown () {
+async function exportSelectedMarkdown() {
     if (contentNotDownloadedCount.value > 0) {
         toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
         return;
@@ -441,7 +444,7 @@ async function exportSelectedMarkdown () {
     }
 }
 
-async function exportSelectedPdf () {
+async function exportSelectedPdf() {
     if (contentNotDownloadedCount.value > 0) {
         toast.warning('提示', `有 ${contentNotDownloadedCount.value} 篇文章尚未抓取内容，请先抓取内容后再导出`);
         return;
@@ -478,7 +481,7 @@ async function exportSelectedPdf () {
 }
 
 const copied = ref(false);
-function copyWechatLink () {
+function copyWechatLink() {
     const link = `https://mp.weixin.qq.com/mp/profile_ext?action=home&__biz=${selectedAccount.value?.fakeid}&scene=124#wechat_redirect`;
     navigator.clipboard.writeText(link);
 

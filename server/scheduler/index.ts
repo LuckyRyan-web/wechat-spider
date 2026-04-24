@@ -66,9 +66,7 @@ async function runCrawlJob(fakeid: string, name: string): Promise<void> {
     if (result.error) {
         console.error(`[scheduler] Crawl failed for ${name}: ${result.error}`);
     } else {
-        console.log(
-            `[scheduler] Crawl completed for ${name}: ${result.newCandidates} new candidates`
-        );
+        console.log(`[scheduler] Crawl completed for ${name}: ${result.newCandidates} new candidates`);
     }
 }
 

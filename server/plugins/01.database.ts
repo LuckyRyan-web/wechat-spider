@@ -1,4 +1,4 @@
-import { getDb, closeDb } from '~/server/db';
+import { closeDb, getDb } from '~/server/db';
 
 export default defineNitroPlugin(nitroApp => {
     // Initialize database and run migrations on startup

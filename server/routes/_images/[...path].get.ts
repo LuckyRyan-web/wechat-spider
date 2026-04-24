@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { join, extname } from 'node:path';
+import { extname, join } from 'node:path';
 import { getImageDir } from '~/server/services/images';
 
 const MIME_MAP: Record<string, string> = {
