@@ -115,4 +115,27 @@ export const migrations: Migration[] = [
       )`,
         ],
     },
+    {
+        version: 4,
+        description: 'Add article_candidates table for curation workflow',
+        sql: [
+            `CREATE TABLE IF NOT EXISTS article_candidates (
+            id TEXT PRIMARY KEY,
+            fakeid TEXT NOT NULL,
+            aid TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            link TEXT NOT NULL DEFAULT '',
+            digest TEXT DEFAULT '',
+            cover TEXT DEFAULT '',
+            create_time INTEGER DEFAULT 0,
+            update_time INTEGER DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'watch',
+            raw_json TEXT DEFAULT '{}',
+            fetched_at INTEGER NOT NULL DEFAULT 0
+        )`,
+            `CREATE INDEX IF NOT EXISTS idx_candidates_fakeid ON article_candidates(fakeid)`,
+            `CREATE INDEX IF NOT EXISTS idx_candidates_link ON article_candidates(link)`,
+            `CREATE INDEX IF NOT EXISTS idx_candidates_create_time ON article_candidates(create_time)`,
+        ],
+    },
 ];
