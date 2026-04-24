@@ -44,7 +44,7 @@ const typeOptions = [
     { label: '分析', value: 'analyze' },
 ];
 
-const statusColorMap: Record<string, string> = {
+const statusColorMap: Record<string, 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'error' | 'neutral'> = {
     pending: 'warning',
     running: 'info',
     completed: 'success',
