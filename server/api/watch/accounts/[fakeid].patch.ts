@@ -17,7 +17,6 @@ export default defineEventHandler(async event => {
         nickname?: string;
         round_head_img?: string;
         crawl_cron?: string;
-        analyze_cron?: string;
         enabled?: boolean;
     }>(event);
 
@@ -30,12 +29,8 @@ export default defineEventHandler(async event => {
     }
 
     const crawlCron = body.crawl_cron === undefined ? existing.crawl_cron : body.crawl_cron.trim();
-    const analyzeCron = body.analyze_cron === undefined ? existing.analyze_cron : body.analyze_cron.trim();
     if (!cron.validate(crawlCron)) {
         throw createError({ statusCode: 400, statusMessage: 'Invalid crawl_cron expression' });
-    }
-    if (!cron.validate(analyzeCron)) {
-        throw createError({ statusCode: 400, statusMessage: 'Invalid analyze_cron expression' });
     }
     if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
         throw createError({ statusCode: 400, statusMessage: 'enabled must be a boolean' });
@@ -47,7 +42,7 @@ export default defineEventHandler(async event => {
         round_head_img: body.round_head_img ?? existing.round_head_img,
         enabled: body.enabled === undefined ? existing.enabled : body.enabled ? 1 : 0,
         crawl_cron: crawlCron,
-        analyze_cron: analyzeCron,
+        analyze_cron: existing.analyze_cron,
         created_at: existing.created_at,
         updated_at: Math.floor(Date.now() / 1000),
     });

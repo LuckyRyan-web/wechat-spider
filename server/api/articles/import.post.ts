@@ -1,6 +1,17 @@
+import { createHash } from 'node:crypto';
 import type { ArticleRow } from '~/server/db/articles';
 import { upsertArticles } from '~/server/db/articles';
 import { runCollectPipeline } from '~/server/services/collect-pipeline';
+
+function isWeChatUrl(url: string): boolean {
+    try {
+        const parsed = new URL(url);
+        const host = parsed.hostname;
+        return host === 'weixin.qq.com' || host.endsWith('.weixin.qq.com');
+    } catch {
+        return false;
+    }
+}
 
 export default defineEventHandler(async event => {
     const body = await readBody<{ urls: string[] }>(event);
@@ -9,34 +20,33 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'urls array is required' });
     }
 
-    // Validate URLs
-    const validUrls = body.urls.filter(url => {
-        try {
-            const parsed = new URL(url);
-            return parsed.hostname.includes('weixin.qq.com') || parsed.hostname.includes('mp.weixin.qq.com');
-        } catch {
-            return false;
-        }
-    });
+    if (body.urls.length > 100) {
+        throw createError({ statusCode: 400, statusMessage: 'Maximum 100 URLs per request' });
+    }
+
+    const validUrls = body.urls.filter(isWeChatUrl);
 
     if (validUrls.length === 0) {
         throw createError({ statusCode: 400, statusMessage: 'No valid WeChat article URLs provided' });
     }
 
     const now = Math.floor(Date.now() / 1000);
-    const articleRows: ArticleRow[] = validUrls.map((url, i) => ({
-        id: `import:${now}:${i}`,
-        fakeid: 'IMPORT',
-        aid: `${now}_${i}`,
-        title: '',
-        link: url,
-        digest: '',
-        cover: '',
-        create_time: now,
-        update_time: now,
-        is_deleted: 0,
-        raw_json: JSON.stringify({ _source: 'import', _imported_at: now }),
-    }));
+    const articleRows: ArticleRow[] = validUrls.map(url => {
+        const hash = createHash('sha256').update(url).digest('hex').slice(0, 16);
+        return {
+            id: `import:${hash}`,
+            fakeid: 'IMPORT',
+            aid: hash,
+            title: '',
+            link: url,
+            digest: '',
+            cover: '',
+            create_time: now,
+            update_time: now,
+            is_deleted: 0,
+            raw_json: JSON.stringify({ _source: 'import', _imported_at: now }),
+        };
+    });
 
     const newCount = upsertArticles(articleRows);
 

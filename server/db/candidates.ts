@@ -31,7 +31,9 @@ export function upsertCandidate(candidate: CandidateRow): boolean {
     const db = getDb();
 
     // Skip if already collected into articles
-    const existing = db.prepare('SELECT 1 FROM articles WHERE id = ? OR link = ? LIMIT 1').get(candidate.id, candidate.link);
+    const existing = db
+        .prepare('SELECT 1 FROM articles WHERE id = ? OR link = ? LIMIT 1')
+        .get(candidate.id, candidate.link);
     if (existing) return false;
 
     const stmt = db.prepare(`
@@ -71,13 +73,13 @@ export function upsertCandidates(candidates: CandidateRow[]): number {
 export function getCandidates(fakeid?: string, limit = 50, offset = 0): CandidateRow[] {
     const db = getDb();
     if (fakeid) {
-        return db.prepare(
-            'SELECT * FROM article_candidates WHERE fakeid = ? ORDER BY create_time DESC LIMIT ? OFFSET ?'
-        ).all(fakeid, limit, offset) as CandidateRow[];
+        return db
+            .prepare('SELECT * FROM article_candidates WHERE fakeid = ? ORDER BY create_time DESC LIMIT ? OFFSET ?')
+            .all(fakeid, limit, offset) as CandidateRow[];
     }
-    return db.prepare(
-        'SELECT * FROM article_candidates ORDER BY create_time DESC LIMIT ? OFFSET ?'
-    ).all(limit, offset) as CandidateRow[];
+    return db
+        .prepare('SELECT * FROM article_candidates ORDER BY create_time DESC LIMIT ? OFFSET ?')
+        .all(limit, offset) as CandidateRow[];
 }
 
 /**
@@ -86,7 +88,8 @@ export function getCandidates(fakeid?: string, limit = 50, offset = 0): Candidat
 export function getCandidateCount(fakeid?: string): number {
     const db = getDb();
     if (fakeid) {
-        return (db.prepare('SELECT COUNT(*) as count FROM article_candidates WHERE fakeid = ?').get(fakeid) as any).count;
+        return (db.prepare('SELECT COUNT(*) as count FROM article_candidates WHERE fakeid = ?').get(fakeid) as any)
+            .count;
     }
     return (db.prepare('SELECT COUNT(*) as count FROM article_candidates').get() as any).count;
 }
@@ -96,7 +99,8 @@ export function getCandidateCount(fakeid?: string): number {
  */
 export function getCandidateAccountSummaries(): CandidateAccountSummary[] {
     const db = getDb();
-    return db.prepare(`
+    return db
+        .prepare(`
         SELECT
             c.fakeid,
             COALESCE(w.nickname, '') as nickname,
@@ -107,7 +111,8 @@ export function getCandidateAccountSummaries(): CandidateAccountSummary[] {
         LEFT JOIN watch_accounts w ON c.fakeid = w.fakeid
         GROUP BY c.fakeid
         ORDER BY candidate_count DESC
-    `).all() as CandidateAccountSummary[];
+    `)
+        .all() as CandidateAccountSummary[];
 }
 
 /**
@@ -116,9 +121,7 @@ export function getCandidateAccountSummaries(): CandidateAccountSummary[] {
 export function getCandidatesByIds(ids: string[]): CandidateRow[] {
     const db = getDb();
     const placeholders = ids.map(() => '?').join(',');
-    return db.prepare(
-        `SELECT * FROM article_candidates WHERE id IN (${placeholders})`
-    ).all(...ids) as CandidateRow[];
+    return db.prepare(`SELECT * FROM article_candidates WHERE id IN (${placeholders})`).all(...ids) as CandidateRow[];
 }
 
 /**
@@ -127,10 +130,48 @@ export function getCandidatesByIds(ids: string[]): CandidateRow[] {
 export function deleteCandidates(ids: string[]): number {
     const db = getDb();
     const placeholders = ids.map(() => '?').join(',');
-    const result = db.prepare(
-        `DELETE FROM article_candidates WHERE id IN (${placeholders})`
-    ).run(...ids);
+    const result = db.prepare(`DELETE FROM article_candidates WHERE id IN (${placeholders})`).run(...ids);
     return result.changes;
+}
+
+/**
+ * Atomically move candidates to articles table and delete from candidates.
+ * Returns the number of new articles inserted.
+ */
+export function collectCandidatesToArticles(
+    ids: string[],
+    toArticleRows: (candidates: CandidateRow[]) => { id: string; fakeid: string; aid: string; title: string; link: string; digest: string; cover: string; create_time: number; update_time: number; is_deleted: number; raw_json: string }[]
+): { candidates: CandidateRow[]; newCount: number } {
+    const db = getDb();
+    let candidates: CandidateRow[] = [];
+    let newCount = 0;
+
+    const run = db.transaction(() => {
+        const placeholders = ids.map(() => '?').join(',');
+        candidates = db.prepare(`SELECT * FROM article_candidates WHERE id IN (${placeholders})`).all(...ids) as CandidateRow[];
+        if (candidates.length === 0) return;
+
+        const articleRows = toArticleRows(candidates);
+        const upsertStmt = db.prepare(`
+            INSERT INTO articles (id, fakeid, aid, title, link, digest, cover, create_time, update_time, is_deleted, raw_json)
+            VALUES (@id, @fakeid, @aid, @title, @link, @digest, @cover, @create_time, @update_time, @is_deleted, @raw_json)
+            ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                digest = excluded.digest,
+                cover = excluded.cover,
+                update_time = excluded.update_time,
+                raw_json = excluded.raw_json
+        `);
+        for (const row of articleRows) {
+            const result = upsertStmt.run(row);
+            if (result.changes > 0) newCount++;
+        }
+
+        db.prepare(`DELETE FROM article_candidates WHERE id IN (${placeholders})`).run(...ids);
+    });
+    run();
+
+    return { candidates, newCount };
 }
 
 /**
@@ -139,8 +180,8 @@ export function deleteCandidates(ids: string[]): number {
  */
 export function getLatestCandidateTime(fakeid: string): number {
     const db = getDb();
-    const row = db.prepare(
-        'SELECT MAX(create_time) as latest FROM article_candidates WHERE fakeid = ?'
-    ).get(fakeid) as any;
+    const row = db
+        .prepare('SELECT MAX(create_time) as latest FROM article_candidates WHERE fakeid = ?')
+        .get(fakeid) as any;
     return row?.latest || 0;
 }

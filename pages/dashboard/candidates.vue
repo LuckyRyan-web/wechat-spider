@@ -25,6 +25,7 @@ const selectedFakeid = ref(ALL_FILTER_VALUE);
 const selectedRows = ref<CandidateArticle[]>([]);
 const loading = ref(false);
 const collectLoading = ref(false);
+const singleCollectId = ref<string | null>(null);
 const dismissLoading = ref(false);
 const importLoading = ref(false);
 const importOpen = ref(false);
@@ -121,7 +122,7 @@ async function handleDismiss() {
 }
 
 async function handleCollectSingle(candidate: CandidateArticle) {
-    collectLoading.value = true;
+    singleCollectId.value = candidate.id;
     try {
         const res = await collectArticles([candidate.id]);
         toast.success('入库成功', `已入库 1 篇文章`);
@@ -129,7 +130,7 @@ async function handleCollectSingle(candidate: CandidateArticle) {
     } catch (err: any) {
         toast.error('入库失败', err?.message || '操作失败');
     } finally {
-        collectLoading.value = false;
+        singleCollectId.value = null;
     }
 }
 
@@ -165,12 +166,22 @@ function formatTime(ts: number): string {
     });
 }
 
+let _skipPageWatch = false;
 watch(selectedFakeid, () => {
-    page.value = 1;
-    loadCandidates();
+    if (page.value !== 1) {
+        _skipPageWatch = true;
+        page.value = 1;
+    } else {
+        loadCandidates();
+    }
 });
 
-watch(page, loadCandidates);
+watch(page, () => {
+    if (_skipPageWatch) {
+        _skipPageWatch = false;
+    }
+    loadCandidates();
+});
 
 onMounted(() => {
     loadAccounts();
@@ -245,7 +256,7 @@ onMounted(() => {
           <div class="flex items-center gap-1">
             <UTooltip text="入库" :content="{ side: 'top' }">
               <UButton icon="i-lucide:archive" color="primary" square variant="ghost" size="sm"
-                :loading="collectLoading" @click="handleCollectSingle(row)" />
+                :loading="singleCollectId === row.id" @click="handleCollectSingle(row)" />
             </UTooltip>
             <UTooltip text="访问原文" :content="{ side: 'top' }">
               <UButton icon="i-lucide:external-link" color="neutral" square variant="ghost" size="sm"
