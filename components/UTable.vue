@@ -135,15 +135,24 @@ const mergedUi = computed(() => defu(props.ui, dashboardTableUi));
 function createSelectColumn(column: LegacyColumn) {
     return {
         id: column.id ?? column.key ?? 'select',
-        header: () =>
-            h(
-                'span',
-                { class: 'inline-flex items-center text-[11px] font-semibold uppercase tracking-[0.22em] text-muted' },
-                column.label || '选择'
-            ),
+        header: ({ table }: { table: any }) =>
+            h(NuxtUiCheckbox, {
+                modelValue: table.getIsSomePageRowsSelected() ? 'indeterminate' : table.getIsAllPageRowsSelected(),
+                disabled: table.getRowModel().rows.length === 0,
+                'aria-label': table.getIsAllPageRowsSelected() ? '取消全选当前页' : '全选当前页',
+                title: table.getIsAllPageRowsSelected() ? '取消全选当前页' : '全选当前页',
+                ui: {
+                    root: 'inline-flex',
+                    base: 'rounded-md border-muted bg-default shadow-none',
+                },
+                'onUpdate:modelValue': (value: unknown) => {
+                    table.toggleAllPageRowsSelected(Boolean(value));
+                },
+            }),
         cell: ({ row }: { row: any }) =>
             h(NuxtUiCheckbox, {
                 modelValue: row.getIsSelected(),
+                'aria-label': row.getIsSelected() ? '取消选择当前行' : '选择当前行',
                 ui: {
                     root: 'inline-flex',
                     base: 'rounded-md border-muted bg-default shadow-none',

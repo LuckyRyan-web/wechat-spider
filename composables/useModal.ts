@@ -9,6 +9,7 @@ interface ModalEntry {
 
 interface ModalOpenOptions {
     props?: Record<string, unknown>;
+    [key: string]: unknown;
 }
 
 function createModalId() {
@@ -42,12 +43,14 @@ export default function useModal() {
     });
 
     function open(component: Component, options: ModalOpenOptions = {}) {
+        const props = options.props ?? options;
+
         stack.value = [
             ...stack.value,
             {
                 id: createModalId(),
                 component: markRaw(component),
-                props: options.props || {},
+                props,
             },
         ];
     }

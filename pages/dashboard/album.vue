@@ -9,7 +9,7 @@
                 <template #left>
                     <AccountSelectorForAlbum v-model="selectedAccount" class="w-full sm:w-80" />
                     <USelectMenu v-model="selectedAlbum" :items="selectedAccount?.albums || []" label-key="title"
-                        :search-input="false" size="sm" placeholder="选择合集" class="w-full sm:w-60" />
+                        :search-input="false" size="md" placeholder="选择合集" class="w-full sm:w-60" />
                     <UButton color="neutral" variant="soft" size="sm" :disabled="!selectedAccount || !selectedAlbum"
                         @click="toggleReverse">
                         <Loader v-if="switchSortLoading" :size="16" class="animate-spin" />

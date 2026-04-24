@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { getAddableWatchAccountCandidates } from '#shared/utils/watch-accounts';
 import { fetchServerArticleAccounts, type ServerArticleAccountRow } from '~/apis/server';
+import ConfirmModal from '~/components/modal/Confirm.vue';
 import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
 import { dashboardTableCardUi, dashboardToolbarUi } from '~/utils/dashboard-ui';
@@ -22,6 +23,7 @@ interface WatchAccount {
 }
 
 const accounts = ref<WatchAccount[]>([]);
+const modal = useModal();
 const loading = ref(false);
 const triggerLoading = ref<string | null>(null);
 const saveLoading = ref(false);
@@ -210,15 +212,23 @@ async function updateEnabled(account: WatchAccount, enabled: boolean) {
 }
 
 async function removeAccount(fakeid: string) {
-    if (!confirm('确定要移除该监控公众号吗？')) return;
-    try {
-        await $fetch(`/api/watch/accounts/${fakeid}`, { method: 'DELETE' });
-        accounts.value = accounts.value.filter(a => a.fakeid !== fakeid);
-        toast.success('移除成功', '监控公众号已移除');
-    } catch (e) {
-        console.error('Delete failed:', e);
-        toast.error('移除失败', '删除监控公众号时出错');
-    }
+    const account = accounts.value.find(item => item.fakeid === fakeid);
+
+    modal.open(ConfirmModal, {
+        title: `确定移除${account?.nickname ? `「${account.nickname}」` : '该监控公众号'}吗？`,
+        description: '移除后将不再自动监控这个公众号，已同步文章不会被删除。',
+        confirmLabel: '移除',
+        async onConfirm() {
+            try {
+                await $fetch(`/api/watch/accounts/${fakeid}`, { method: 'DELETE' });
+                accounts.value = accounts.value.filter(a => a.fakeid !== fakeid);
+                toast.success('移除成功', '监控公众号已移除');
+            } catch (e) {
+                console.error('Delete failed:', e);
+                toast.error('移除失败', '删除监控公众号时出错');
+            }
+        },
+    });
 }
 
 onMounted(() => loadAccounts());

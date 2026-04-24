@@ -15,6 +15,7 @@ import {
     type ServerArticleRow,
     triggerAiAnalysis,
 } from '~/apis/server';
+import ConfirmModal from '~/components/modal/Confirm.vue';
 import HtmlRenderer from '~/components/preview/HtmlRenderer.vue';
 import ColumnVisibilityPopover from '~/components/table/ColumnVisibilityPopover.vue';
 import toastFactory from '~/composables/toast';
@@ -56,6 +57,7 @@ const markdownExportPhase = ref('导出中');
 const markdownExportCompleted = ref(0);
 const markdownExportTotal = ref(0);
 const toast = toastFactory();
+const modal = useModal();
 
 // Preview state
 const previewOpen = ref(false);
@@ -252,9 +254,13 @@ async function runAnalysis(force = false) {
     }
 }
 
-function buildDeleteConfirmMessage(count: number, title?: string) {
+function buildDeleteConfirmDescription() {
+    return '这会同时删除文章记录、HTML 正文缓存和 AI 分析结果。';
+}
+
+function buildDeleteConfirmTitle(count: number, title?: string) {
     const target = count === 1 && title ? `《${title}》` : `已选中的 ${count} 篇文章`;
-    return `确定删除${target}吗？\n这会同时删除文章记录、HTML 正文缓存和 AI 分析结果。`;
+    return `确定删除${target}吗？`;
 }
 
 async function reloadAfterDelete() {
@@ -269,20 +275,26 @@ async function reloadAfterDelete() {
 
 async function deleteArticle(row: ServerArticleRow) {
     if (bulkDeleting.value || deletingLinks.value.includes(row.link)) return;
-    if (!confirm(buildDeleteConfirmMessage(1, row.title))) return;
 
-    deletingLinks.value = [...deletingLinks.value, row.link];
+    modal.open(ConfirmModal, {
+        title: buildDeleteConfirmTitle(1, row.title),
+        description: buildDeleteConfirmDescription(),
+        confirmLabel: '删除',
+        async onConfirm() {
+            deletingLinks.value = [...deletingLinks.value, row.link];
 
-    try {
-        await deleteServerArticle(row.link);
-        toast.success('删除成功', `已删除《${row.title}》`);
-        await reloadAfterDelete();
-    } catch (err: any) {
-        console.error('[CrawledArticles] delete article failed:', err?.message);
-        toast.error('删除失败', err?.data?.statusMessage || err?.message || '删除文章时出错');
-    } finally {
-        deletingLinks.value = deletingLinks.value.filter(link => link !== row.link);
-    }
+            try {
+                await deleteServerArticle(row.link);
+                toast.success('删除成功', `已删除《${row.title}》`);
+                await reloadAfterDelete();
+            } catch (err: any) {
+                console.error('[CrawledArticles] delete article failed:', err?.message);
+                toast.error('删除失败', err?.data?.statusMessage || err?.message || '删除文章时出错');
+            } finally {
+                deletingLinks.value = deletingLinks.value.filter(link => link !== row.link);
+            }
+        },
+    });
 }
 
 async function deleteSelectedArticles() {
@@ -291,20 +303,27 @@ async function deleteSelectedArticles() {
         return;
     }
 
-    if (!confirm(buildDeleteConfirmMessage(selectedArticles.value.length))) return;
+    const selectedLinks = selectedArticleLinks.value;
 
-    bulkDeleting.value = true;
+    modal.open(ConfirmModal, {
+        title: buildDeleteConfirmTitle(selectedArticles.value.length),
+        description: buildDeleteConfirmDescription(),
+        confirmLabel: '删除所选',
+        async onConfirm() {
+            bulkDeleting.value = true;
 
-    try {
-        const response = await deleteServerArticles(selectedArticleLinks.value);
-        toast.success('删除成功', `已删除 ${response.deleted_count} 篇文章`);
-        await reloadAfterDelete();
-    } catch (err: any) {
-        console.error('[CrawledArticles] batch delete failed:', err?.message);
-        toast.error('删除失败', err?.data?.statusMessage || err?.message || '批量删除文章时出错');
-    } finally {
-        bulkDeleting.value = false;
-    }
+            try {
+                const response = await deleteServerArticles(selectedLinks);
+                toast.success('删除成功', `已删除 ${response.deleted_count} 篇文章`);
+                await reloadAfterDelete();
+            } catch (err: any) {
+                console.error('[CrawledArticles] batch delete failed:', err?.message);
+                toast.error('删除失败', err?.data?.statusMessage || err?.message || '批量删除文章时出错');
+            } finally {
+                bulkDeleting.value = false;
+            }
+        },
+    });
 }
 
 function isArticleHtmlDownloading(link: string) {
@@ -570,12 +589,12 @@ onMounted(() => {
             <UDashboardToolbar :ui="dashboardToolbarUi">
                 <template #left>
                     <USelectMenu v-model="selectedFakeid" :items="accountOptions" value-key="value" label-key="label"
-                        :search-input="false" placeholder="全部公众号" class="w-full sm:w-56" size="sm"
+                        :search-input="false" placeholder="全部公众号" class="w-full sm:w-56" size="md"
                         :loading="accountsLoading" />
                     <USelectMenu v-model="selectedHtmlStatus" :items="htmlStatusOptions" value-key="value"
-                        label-key="label" :search-input="false" class="w-full sm:w-36" size="sm" />
+                        label-key="label" :search-input="false" class="w-full sm:w-36" size="md" />
                     <USelectMenu v-model="selectedAnalysisStatus" :items="analysisStatusOptions" value-key="value"
-                        label-key="label" :search-input="false" class="w-full sm:w-36" size="sm" />
+                        label-key="label" :search-input="false" class="w-full sm:w-36" size="md" />
                 </template>
 
                 <template #right>
