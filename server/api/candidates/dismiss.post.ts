@@ -1,4 +1,4 @@
-import { deleteCandidates } from '~/server/db/candidates';
+import { deleteCandidates } from '~/server/repositories/candidates';
 
 const MAX_BATCH_SIZE = 500;
 
@@ -13,6 +13,6 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: `Maximum ${MAX_BATCH_SIZE} items per request` });
     }
 
-    const deleted = deleteCandidates(body.ids);
+    const deleted = await deleteCandidates(body.ids);
     return { success: true, deleted };
 });

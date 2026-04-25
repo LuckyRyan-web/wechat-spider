@@ -1,4 +1,4 @@
-import { deleteArticlesWithRelatedData } from '~/server/db/articles';
+import { deleteArticlesWithRelatedData } from '~/server/repositories/articles';
 
 interface BatchDeleteArticlesBody {
     links?: string[];
@@ -12,6 +12,6 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'links are required' });
     }
 
-    const deleted_count = deleteArticlesWithRelatedData(links);
+    const deleted_count = await deleteArticlesWithRelatedData(links);
     return { success: true, deleted_count };
 });

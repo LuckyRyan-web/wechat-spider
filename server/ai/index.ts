@@ -1,9 +1,9 @@
 import * as cheerio from 'cheerio';
 import OpenAI from 'openai';
 import TurndownService from 'turndown';
-import { getAnalysis, upsertAnalysis } from '~/server/db/analysis';
-import { getArticleHtml } from '~/server/db/html';
-import { getAiCategories } from '~/server/db/settings';
+import { getAnalysis, upsertAnalysis } from '~/server/repositories/analysis';
+import { getArticleHtml } from '~/server/repositories/articleHtml';
+import { getAiCategories } from '~/server/repositories/settings';
 import { formatDebugPreview, formatSecretStatus, isAiAnalysisDebugEnabled } from '../utils/ai-debug';
 import { buildUnifiedPrompt } from './prompts/unified';
 
@@ -172,7 +172,7 @@ function summarizeAnalysisResult(parsed: UnifiedAnalysisResponse): Record<string
  */
 export async function analyzeArticle(url: string, force = false): Promise<AnalyzeResult[]> {
     // Fetch HTML from database
-    const htmlRow = getArticleHtml(url);
+    const htmlRow = await getArticleHtml(url);
     if (!htmlRow) {
         throw new Error(`Article HTML not found for url: ${url}`);
     }
@@ -182,7 +182,7 @@ export async function analyzeArticle(url: string, force = false): Promise<Analyz
         const existingResults: AnalyzeResult[] = [];
         let allExist = true;
         for (const type of ALL_ANALYSIS_TYPES) {
-            const existing = getAnalysis(url, type);
+            const existing = await getAnalysis(url, type);
             if (existing) {
                 existingResults.push({ type, result: JSON.parse(existing.result), tokensUsed: 0, skipped: true });
             } else {
@@ -202,7 +202,7 @@ export async function analyzeArticle(url: string, force = false): Promise<Analyz
 
     // Build unified prompt with dynamic categories
     const config = useRuntimeConfig();
-    const categories = getAiCategories();
+    const categories = await getAiCategories();
     const { system, user } = buildUnifiedPrompt(htmlRow.title, markdown, categories);
     const requestStartedAt = Date.now();
 
@@ -296,7 +296,7 @@ export async function analyzeArticle(url: string, force = false): Promise<Analyz
 
     const results: AnalyzeResult[] = [];
     for (const { type, result } of typeResults) {
-        upsertAnalysis({
+        await upsertAnalysis({
             url,
             analysis_type: type,
             result: JSON.stringify(result),

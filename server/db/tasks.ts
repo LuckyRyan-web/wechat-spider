@@ -1,4 +1,4 @@
-import { getDb } from './index';
+import { execute, query, queryOne } from './postgres';
 
 export interface TaskRunRow {
     id?: number;
@@ -11,67 +11,64 @@ export interface TaskRunRow {
     error: string | null;
 }
 
-export function createTaskRun(task: Omit<TaskRunRow, 'id'>): number {
-    const db = getDb();
-    const info = db
-        .prepare(
-            `INSERT INTO task_runs (fakeid, type, status, started_at, finished_at, result, error)
-       VALUES (@fakeid, @type, @status, @started_at, @finished_at, @result, @error)`
-        )
-        .run(task);
-    return Number(info.lastInsertRowid);
+export async function createTaskRun(task: Omit<TaskRunRow, 'id'>): Promise<number> {
+    const row = await queryOne<{ id: string }>(
+        `INSERT INTO task_runs (fakeid, type, status, started_at, finished_at, result, error)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id`,
+        [task.fakeid, task.type, task.status, task.started_at, task.finished_at, task.result, task.error]
+    );
+    return Number(row?.id);
 }
 
-export function updateTaskRun(
+export async function updateTaskRun(
     id: number,
     updates: { status?: string; finished_at?: number; result?: string; error?: string }
-): void {
-    const db = getDb();
+): Promise<void> {
     const setClauses: string[] = [];
-    const values: any[] = [];
+    const values: unknown[] = [];
 
     if (updates.status !== undefined) {
-        setClauses.push('status = ?');
         values.push(updates.status);
+        setClauses.push(`status = $${values.length}`);
     }
     if (updates.finished_at !== undefined) {
-        setClauses.push('finished_at = ?');
         values.push(updates.finished_at);
+        setClauses.push(`finished_at = $${values.length}`);
     }
     if (updates.result !== undefined) {
-        setClauses.push('result = ?');
         values.push(updates.result);
+        setClauses.push(`result = $${values.length}`);
     }
     if (updates.error !== undefined) {
-        setClauses.push('error = ?');
         values.push(updates.error);
+        setClauses.push(`error = $${values.length}`);
     }
 
     if (setClauses.length === 0) return;
 
     values.push(id);
-    db.prepare(`UPDATE task_runs SET ${setClauses.join(', ')} WHERE id = ?`).run(...values);
+    await execute(`UPDATE task_runs SET ${setClauses.join(', ')} WHERE id = $${values.length}`, values);
 }
 
-export function getTaskRuns(options?: { fakeid?: string; type?: string; limit?: number }): TaskRunRow[] {
-    const db = getDb();
+export async function getTaskRuns(options?: { fakeid?: string; type?: string; limit?: number }): Promise<TaskRunRow[]> {
     const conditions: string[] = [];
-    const values: any[] = [];
+    const values: unknown[] = [];
 
     if (options?.fakeid) {
-        conditions.push('fakeid = ?');
         values.push(options.fakeid);
+        conditions.push(`fakeid = $${values.length}`);
     }
     if (options?.type) {
-        conditions.push('type = ?');
         values.push(options.type);
+        conditions.push(`type = $${values.length}`);
     }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-    const limit = options?.limit || 50;
-    values.push(limit);
+    values.push(options?.limit || 50);
 
-    return db
-        .prepare(`SELECT * FROM task_runs ${where} ORDER BY started_at DESC LIMIT ?`)
-        .all(...values) as TaskRunRow[];
+    return query<TaskRunRow>(
+        `SELECT * FROM task_runs ${where} ORDER BY started_at DESC LIMIT $${values.length}`,
+        values
+    );
 }

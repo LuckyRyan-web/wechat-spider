@@ -5,6 +5,7 @@
     "scripts": {
         "debug": "nuxt dev --inspect",
         "dev": "nuxt dev",
+        "db:migrate:sqlite": "vite-node --script scripts/migrate-sqlite-to-postgres.ts",
         "build": "nuxt build",
         "preview": "NITRO_PRESET=cloudflare_pages nuxt build && npx wrangler --cwd dist pages dev",
         "format": "biome check --write",
@@ -43,6 +44,7 @@
         "nuxt-umami": "3.2.1",
         "openai": "^6.34.0",
         "p-queue": "^8.0.1",
+        "pg": "^8.20.0",
         "tailwindcss": "^4.2.2",
         "turndown": "^7.2.0",
         "uuid": "^11.0.3",
@@ -56,6 +58,7 @@
         "@types/better-sqlite3": "^7.6.13",
         "@types/file-saver": "^2.0.7",
         "@types/node-cron": "3",
+        "@types/pg": "^8.20.0",
         "@types/turndown": "^5.0.5",
         "prettier": "^3.5.2",
         "tailwindcss-debug-screens": "^2.2.1",

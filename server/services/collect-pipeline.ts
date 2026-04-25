@@ -1,6 +1,6 @@
 import { analyzeArticle } from '~/server/ai';
-import type { ArticleRow } from '~/server/db/articles';
-import { getArticleHtml, upsertArticleHtml } from '~/server/db/html';
+import type { ArticleRow } from '~/server/repositories/articles';
+import { getArticleHtml, upsertArticleHtml } from '~/server/repositories/articleHtml';
 
 const USER_AGENT =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36 WAE/1.0';
@@ -21,7 +21,7 @@ export async function runCollectPipeline(articles: ArticleRow[]): Promise<void> 
         if (!article.link) continue;
 
         // Skip if HTML already exists
-        const existingHtml = getArticleHtml(article.link);
+        const existingHtml = await getArticleHtml(article.link);
         if (existingHtml) continue;
 
         try {
@@ -38,7 +38,7 @@ export async function runCollectPipeline(articles: ArticleRow[]): Promise<void> 
             }
 
             const html = await response.text();
-            upsertArticleHtml({
+            await upsertArticleHtml({
                 url: article.link,
                 fakeid: article.fakeid,
                 title: article.title,
@@ -64,7 +64,7 @@ export async function runCollectPipeline(articles: ArticleRow[]): Promise<void> 
         if (!article.link) continue;
 
         // Only analyze if HTML exists
-        const htmlRow = getArticleHtml(article.link);
+        const htmlRow = await getArticleHtml(article.link);
         if (!htmlRow) continue;
 
         try {

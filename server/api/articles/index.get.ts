@@ -4,7 +4,7 @@ import {
     getAllArticles,
     getArticleCount,
     getArticlesByFakeid,
-} from '~/server/db/articles';
+} from '~/server/repositories/articles';
 
 interface ArticlesQuery {
     fakeid?: string;
@@ -30,7 +30,7 @@ function parseOptionalBoolean(value: ArticlesQuery['has_html']): boolean | undef
     throw createError({ statusCode: 400, statusMessage: `Invalid boolean filter value: ${value}` });
 }
 
-export default defineEventHandler(event => {
+export default defineEventHandler(async event => {
     const query = getQuery<ArticlesQuery>(event);
     const limit = Number(query.limit) || 100;
     const offset = Number(query.offset) || 0;
@@ -40,12 +40,12 @@ export default defineEventHandler(event => {
     };
 
     if (query.fakeid) {
-        const articles = getArticlesByFakeid(query.fakeid, limit, offset, filters);
-        const total = getArticleCount(query.fakeid, filters);
+        const articles = await getArticlesByFakeid(query.fakeid, limit, offset, filters);
+        const total = await getArticleCount(query.fakeid, filters);
         return { articles, total, limit, offset };
     }
 
-    const articles = getAllArticles(limit, offset, filters);
-    const total = getAllArticleCount(filters);
+    const articles = await getAllArticles(limit, offset, filters);
+    const total = await getAllArticleCount(filters);
     return { articles, total, limit, offset };
 });

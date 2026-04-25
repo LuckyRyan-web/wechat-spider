@@ -3,7 +3,7 @@ import {
     DEFAULT_WATCH_HTML_FETCH_INTERVAL_SECONDS,
     normalizeSyncIntervalSeconds,
 } from '#shared/utils/sync-intervals';
-import { getDb } from './index.ts';
+import { execute, queryOne } from './postgres';
 
 const LEGACY_WATCH_CRAWL_INTERVAL_SECONDS_KEY = 'watch_crawl_interval_seconds';
 const WATCH_ARTICLE_LIST_INTERVAL_SECONDS_KEY = 'watch_article_list_interval_seconds';
@@ -28,55 +28,54 @@ const DEFAULT_AI_CATEGORIES = [
     '其他',
 ];
 
-function getSetting(key: string): string | undefined {
-    const db = getDb();
-    const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key) as { value: string } | undefined;
+async function getSetting(key: string): Promise<string | undefined> {
+    const row = await queryOne<{ value: string }>('SELECT value FROM app_settings WHERE key = $1', [key]);
     return row?.value;
 }
 
-function setSetting(key: string, value: string): void {
-    const db = getDb();
-    db.prepare(
+async function setSetting(key: string, value: string): Promise<void> {
+    await execute(
         `INSERT INTO app_settings (key, value, updated_at)
-     VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET
-       value = excluded.value,
-       updated_at = excluded.updated_at`
-    ).run(key, value, Math.floor(Date.now() / 1000));
+         VALUES ($1, $2, $3)
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           updated_at = excluded.updated_at`,
+        [key, value, Math.floor(Date.now() / 1000)]
+    );
 }
 
-function getSettingWithLegacyFallback(key: string): string | undefined {
-    return getSetting(key) ?? getSetting(LEGACY_WATCH_CRAWL_INTERVAL_SECONDS_KEY);
+async function getSettingWithLegacyFallback(key: string): Promise<string | undefined> {
+    return (await getSetting(key)) ?? (await getSetting(LEGACY_WATCH_CRAWL_INTERVAL_SECONDS_KEY));
 }
 
-export function getWatchArticleListIntervalSeconds(): number {
+export async function getWatchArticleListIntervalSeconds(): Promise<number> {
     return normalizeSyncIntervalSeconds(
-        getSettingWithLegacyFallback(WATCH_ARTICLE_LIST_INTERVAL_SECONDS_KEY),
+        await getSettingWithLegacyFallback(WATCH_ARTICLE_LIST_INTERVAL_SECONDS_KEY),
         DEFAULT_WATCH_ARTICLE_LIST_INTERVAL_SECONDS
     );
 }
 
-export function setWatchArticleListIntervalSeconds(value: unknown): number {
+export async function setWatchArticleListIntervalSeconds(value: unknown): Promise<number> {
     const seconds = normalizeSyncIntervalSeconds(value, DEFAULT_WATCH_ARTICLE_LIST_INTERVAL_SECONDS);
-    setSetting(WATCH_ARTICLE_LIST_INTERVAL_SECONDS_KEY, String(seconds));
+    await setSetting(WATCH_ARTICLE_LIST_INTERVAL_SECONDS_KEY, String(seconds));
     return seconds;
 }
 
-export function getWatchHtmlFetchIntervalSeconds(): number {
+export async function getWatchHtmlFetchIntervalSeconds(): Promise<number> {
     return normalizeSyncIntervalSeconds(
-        getSettingWithLegacyFallback(WATCH_HTML_FETCH_INTERVAL_SECONDS_KEY),
+        await getSettingWithLegacyFallback(WATCH_HTML_FETCH_INTERVAL_SECONDS_KEY),
         DEFAULT_WATCH_HTML_FETCH_INTERVAL_SECONDS
     );
 }
 
-export function setWatchHtmlFetchIntervalSeconds(value: unknown): number {
+export async function setWatchHtmlFetchIntervalSeconds(value: unknown): Promise<number> {
     const seconds = normalizeSyncIntervalSeconds(value, DEFAULT_WATCH_HTML_FETCH_INTERVAL_SECONDS);
-    setSetting(WATCH_HTML_FETCH_INTERVAL_SECONDS_KEY, String(seconds));
+    await setSetting(WATCH_HTML_FETCH_INTERVAL_SECONDS_KEY, String(seconds));
     return seconds;
 }
 
-export function getAiCategories(): string[] {
-    const raw = getSetting(AI_CATEGORIES_KEY);
+export async function getAiCategories(): Promise<string[]> {
+    const raw = await getSetting(AI_CATEGORIES_KEY);
     if (!raw) return DEFAULT_AI_CATEGORIES;
     try {
         const parsed = JSON.parse(raw);
@@ -86,9 +85,9 @@ export function getAiCategories(): string[] {
     }
 }
 
-export function setAiCategories(categories: string[]): string[] {
+export async function setAiCategories(categories: string[]): Promise<string[]> {
     const filtered = categories.map(c => c.trim()).filter(Boolean);
     const result = filtered.length > 0 ? filtered : DEFAULT_AI_CATEGORIES;
-    setSetting(AI_CATEGORIES_KEY, JSON.stringify(result));
+    await setSetting(AI_CATEGORIES_KEY, JSON.stringify(result));
     return result;
 }

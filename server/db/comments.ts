@@ -1,5 +1,5 @@
 import type { CommentResponse, ReplyResponse } from '~/types/comment';
-import { getDb } from './index.ts';
+import { execute, query, queryOne } from './postgres';
 
 export interface ArticleCommentCacheRow {
     url: string;
@@ -22,7 +22,7 @@ interface ArticleCommentCacheSqlRow {
     url: string;
     fakeid: string;
     title: string;
-    data_json: string;
+    data_json: CommentResponse[] | string;
     updated_at: number;
 }
 
@@ -31,11 +31,14 @@ interface ArticleCommentReplyCacheSqlRow {
     content_id: string;
     fakeid: string;
     title: string;
-    data_json: string;
+    data_json: ReplyResponse | string;
     updated_at: number;
 }
 
-function parseJson<T>(value: string, fallback: T): T {
+function parseJson<T>(value: T | string, fallback: T): T {
+    if (typeof value !== 'string') {
+        return value;
+    }
     try {
         return JSON.parse(value) as T;
     } catch {
@@ -43,30 +46,29 @@ function parseJson<T>(value: string, fallback: T): T {
     }
 }
 
-export function upsertArticleComments(row: Omit<ArticleCommentCacheRow, 'updated_at'> & { updated_at?: number }) {
-    const db = getDb();
-    db.prepare(
+export async function upsertArticleComments(
+    row: Omit<ArticleCommentCacheRow, 'updated_at'> & { updated_at?: number }
+): Promise<void> {
+    await execute(
         `INSERT INTO article_comments (url, fakeid, title, data_json, updated_at)
-     VALUES (@url, @fakeid, @title, @data_json, @updated_at)
-     ON CONFLICT(url) DO UPDATE SET
-       fakeid = excluded.fakeid,
-       title = excluded.title,
-       data_json = excluded.data_json,
-       updated_at = excluded.updated_at`
-    ).run({
-        url: row.url,
-        fakeid: row.fakeid,
-        title: row.title,
-        data_json: JSON.stringify(row.data ?? []),
-        updated_at: row.updated_at || Math.floor(Date.now() / 1000),
-    });
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT(url) DO UPDATE SET
+           fakeid = excluded.fakeid,
+           title = excluded.title,
+           data_json = excluded.data_json,
+           updated_at = excluded.updated_at`,
+        [
+            row.url,
+            row.fakeid,
+            row.title,
+            JSON.stringify(row.data ?? []),
+            row.updated_at || Math.floor(Date.now() / 1000),
+        ]
+    );
 }
 
-export function getArticleComments(url: string): ArticleCommentCacheRow | undefined {
-    const db = getDb();
-    const row = db.prepare('SELECT * FROM article_comments WHERE url = ?').get(url) as
-        | ArticleCommentCacheSqlRow
-        | undefined;
+export async function getArticleComments(url: string): Promise<ArticleCommentCacheRow | undefined> {
+    const row = await queryOne<ArticleCommentCacheSqlRow>('SELECT * FROM article_comments WHERE url = $1', [url]);
     if (!row) {
         return undefined;
     }
@@ -80,33 +82,33 @@ export function getArticleComments(url: string): ArticleCommentCacheRow | undefi
     };
 }
 
-export function upsertArticleCommentReply(
+export async function upsertArticleCommentReply(
     row: Omit<ArticleCommentReplyCacheRow, 'updated_at'> & { updated_at?: number }
-) {
-    const db = getDb();
-    db.prepare(
+): Promise<void> {
+    await execute(
         `INSERT INTO article_comment_replies (url, content_id, fakeid, title, data_json, updated_at)
-     VALUES (@url, @content_id, @fakeid, @title, @data_json, @updated_at)
-     ON CONFLICT(url, content_id) DO UPDATE SET
-       fakeid = excluded.fakeid,
-       title = excluded.title,
-       data_json = excluded.data_json,
-       updated_at = excluded.updated_at`
-    ).run({
-        url: row.url,
-        content_id: row.content_id,
-        fakeid: row.fakeid,
-        title: row.title,
-        data_json: JSON.stringify(row.data ?? {}),
-        updated_at: row.updated_at || Math.floor(Date.now() / 1000),
-    });
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT(url, content_id) DO UPDATE SET
+           fakeid = excluded.fakeid,
+           title = excluded.title,
+           data_json = excluded.data_json,
+           updated_at = excluded.updated_at`,
+        [
+            row.url,
+            row.content_id,
+            row.fakeid,
+            row.title,
+            JSON.stringify(row.data ?? {}),
+            row.updated_at || Math.floor(Date.now() / 1000),
+        ]
+    );
 }
 
-export function getArticleCommentReplies(url: string): ArticleCommentReplyCacheRow[] {
-    const db = getDb();
-    const rows = db
-        .prepare('SELECT * FROM article_comment_replies WHERE url = ? ORDER BY updated_at DESC')
-        .all(url) as ArticleCommentReplyCacheSqlRow[];
+export async function getArticleCommentReplies(url: string): Promise<ArticleCommentReplyCacheRow[]> {
+    const rows = await query<ArticleCommentReplyCacheSqlRow>(
+        'SELECT * FROM article_comment_replies WHERE url = $1 ORDER BY updated_at DESC',
+        [url]
+    );
 
     return rows.map(row => ({
         url: row.url,
@@ -118,8 +120,7 @@ export function getArticleCommentReplies(url: string): ArticleCommentReplyCacheR
     }));
 }
 
-export function deleteArticleCommentCache(url: string) {
-    const db = getDb();
-    db.prepare('DELETE FROM article_comments WHERE url = ?').run(url);
-    db.prepare('DELETE FROM article_comment_replies WHERE url = ?').run(url);
+export async function deleteArticleCommentCache(url: string): Promise<void> {
+    await execute('DELETE FROM article_comments WHERE url = $1', [url]);
+    await execute('DELETE FROM article_comment_replies WHERE url = $1', [url]);
 }

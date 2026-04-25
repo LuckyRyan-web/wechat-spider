@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { ArticleRow } from '~/server/db/articles';
-import { upsertArticles } from '~/server/db/articles';
+import type { ArticleRow } from '~/server/repositories/articles';
+import { upsertArticles } from '~/server/repositories/articles';
 import { runCollectPipeline } from '~/server/services/collect-pipeline';
 
 function isWeChatUrl(url: string): boolean {
@@ -48,7 +48,7 @@ export default defineEventHandler(async event => {
         };
     });
 
-    const newCount = upsertArticles(articleRows);
+    const newCount = await upsertArticles(articleRows);
 
     // Start pipeline (will fetch HTML which contains the actual title)
     runCollectPipeline(articleRows).catch(err => {

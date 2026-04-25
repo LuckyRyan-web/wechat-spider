@@ -1,6 +1,6 @@
 import { analyzeArticle } from '~/server/ai';
-import { getArticlesWithoutAnalysis } from '~/server/db/analysis';
-import { createTaskRun, updateTaskRun } from '~/server/db/tasks';
+import { getArticlesWithoutAnalysis } from '~/server/repositories/analysis';
+import { createTaskRun, updateTaskRun } from '~/server/repositories/tasks';
 
 /**
  * Analyze all unanalyzed articles for a specific account.
@@ -18,7 +18,7 @@ export async function analyzeAccountArticles(fakeid: string): Promise<{
     }
 
     // Create task run record
-    const taskId = createTaskRun({
+    const taskId = await createTaskRun({
         fakeid,
         type: 'analyze',
         status: 'running',
@@ -35,7 +35,7 @@ export async function analyzeAccountArticles(fakeid: string): Promise<{
     try {
         // Find articles that haven't been analyzed yet
         // Check by 'summary' type — unified call stores all 3 types at once
-        const articles = getArticlesWithoutAnalysis('summary', fakeid, 50);
+        const articles = await getArticlesWithoutAnalysis('summary', fakeid, 50);
 
         for (const article of articles) {
             try {
@@ -63,7 +63,7 @@ export async function analyzeAccountArticles(fakeid: string): Promise<{
             errors: totalErrors,
             ...(stoppedDueToQuota ? { stopped_due_to_quota: true } : {}),
         });
-        updateTaskRun(taskId, {
+        await updateTaskRun(taskId, {
             status: 'completed',
             finished_at: Math.floor(Date.now() / 1000),
             result,
@@ -79,7 +79,7 @@ export async function analyzeAccountArticles(fakeid: string): Promise<{
         };
     } catch (err: any) {
         const errorMsg = err?.message || String(err);
-        updateTaskRun(taskId, {
+        await updateTaskRun(taskId, {
             status: 'failed',
             finished_at: Math.floor(Date.now() / 1000),
             error: errorMsg,

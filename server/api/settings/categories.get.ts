@@ -1,5 +1,5 @@
-import { getAiCategories } from '~/server/db/settings';
+import { getAiCategories } from '~/server/repositories/settings';
 
-export default defineEventHandler(() => ({
-    categories: getAiCategories(),
+export default defineEventHandler(async () => ({
+    categories: await getAiCategories(),
 }));

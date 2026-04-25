@@ -1,5 +1,5 @@
 import cron from 'node-cron';
-import { getEnabledWatchAccounts } from '~/server/db/watch';
+import { getEnabledWatchAccounts } from '~/server/repositories/accounts';
 import { crawlAccount } from '~/server/services/crawl';
 import { isSessionValid } from '~/server/services/session';
 
@@ -16,14 +16,14 @@ export function startScheduler(): void {
         return;
     }
 
-    refreshJobs();
+    void refreshJobs();
     console.log('[scheduler] Scheduler started');
 }
 
 /**
  * Refresh all cron jobs from database. Call after adding/removing watch accounts.
  */
-export function refreshJobs(): void {
+export async function refreshJobs(): Promise<void> {
     // Stop all existing jobs
     for (const [key, job] of activeJobs) {
         job.stop();
@@ -31,7 +31,7 @@ export function refreshJobs(): void {
     activeJobs.clear();
 
     // Read enabled accounts and register new jobs
-    const accounts = getEnabledWatchAccounts();
+    const accounts = await getEnabledWatchAccounts();
 
     for (const account of accounts) {
         // Register crawl job

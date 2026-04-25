@@ -1,6 +1,6 @@
-import { type AnalysisArticleFilters, getArticlesWithAnalysis } from '~/server/db/analysis';
+import { type AnalysisArticleFilters, getArticlesWithAnalysis } from '~/server/repositories/analysis';
 
-export default defineEventHandler(event => {
+export default defineEventHandler(async event => {
     const query = getQuery<{
         fakeid?: string;
         category?: string;
@@ -27,7 +27,7 @@ export default defineEventHandler(event => {
     if (query.page) filters.page = Number(query.page);
     if (query.pageSize) filters.pageSize = Number(query.pageSize);
 
-    const { rows, total } = getArticlesWithAnalysis(filters);
+    const { rows, total } = await getArticlesWithAnalysis(filters);
 
     return {
         rows: rows.map(r => ({

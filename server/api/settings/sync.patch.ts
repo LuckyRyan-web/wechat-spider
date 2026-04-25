@@ -1,4 +1,4 @@
-import { setWatchArticleListIntervalSeconds, setWatchHtmlFetchIntervalSeconds } from '~/server/db/settings';
+import { setWatchArticleListIntervalSeconds, setWatchHtmlFetchIntervalSeconds } from '~/server/repositories/settings';
 
 export default defineEventHandler(async event => {
     const body = await readBody<{
@@ -14,7 +14,7 @@ export default defineEventHandler(async event => {
     }
 
     return {
-        watchArticleListIntervalSeconds: setWatchArticleListIntervalSeconds(body.watchArticleListIntervalSeconds),
-        watchHtmlFetchIntervalSeconds: setWatchHtmlFetchIntervalSeconds(body.watchHtmlFetchIntervalSeconds),
+        watchArticleListIntervalSeconds: await setWatchArticleListIntervalSeconds(body.watchArticleListIntervalSeconds),
+        watchHtmlFetchIntervalSeconds: await setWatchHtmlFetchIntervalSeconds(body.watchHtmlFetchIntervalSeconds),
     };
 });

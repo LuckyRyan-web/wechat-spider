@@ -1,5 +1,5 @@
 import cron from 'node-cron';
-import { getWatchAccount, upsertWatchAccount } from '~/server/db/watch';
+import { getWatchAccount, upsertWatchAccount } from '~/server/repositories/accounts';
 import { refreshJobs } from '~/server/scheduler';
 
 export default defineEventHandler(async event => {
@@ -24,8 +24,8 @@ export default defineEventHandler(async event => {
     }
 
     const now = Math.floor(Date.now() / 1000);
-    const existing = getWatchAccount(body.fakeid);
-    upsertWatchAccount({
+    const existing = await getWatchAccount(body.fakeid);
+    await upsertWatchAccount({
         fakeid: body.fakeid,
         nickname: body.nickname.trim(),
         round_head_img: body.round_head_img ?? existing?.round_head_img ?? '',
@@ -37,10 +37,10 @@ export default defineEventHandler(async event => {
     });
 
     // Refresh scheduler to pick up the new account
-    refreshJobs();
+    await refreshJobs();
 
     return {
         success: true,
-        account: getWatchAccount(body.fakeid),
+        account: await getWatchAccount(body.fakeid),
     };
 });

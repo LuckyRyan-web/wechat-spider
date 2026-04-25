@@ -1,4 +1,4 @@
-import { upsertArticleCommentReply } from '~/server/db/comments';
+import { upsertArticleCommentReply } from '~/server/repositories/comments';
 import type { ReplyResponse } from '~/types/comment';
 
 interface SaveCommentReplyBody {
@@ -17,7 +17,7 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'url, fakeid and content_id are required' });
     }
 
-    upsertArticleCommentReply({
+    await upsertArticleCommentReply({
         url: body.url,
         content_id: body.content_id,
         fakeid: body.fakeid,

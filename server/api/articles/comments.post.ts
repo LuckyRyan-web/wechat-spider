@@ -1,4 +1,4 @@
-import { upsertArticleComments } from '~/server/db/comments';
+import { upsertArticleComments } from '~/server/repositories/comments';
 import type { CommentResponse } from '~/types/comment';
 
 interface SaveCommentsBody {
@@ -16,7 +16,7 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'url and fakeid are required' });
     }
 
-    upsertArticleComments({
+    await upsertArticleComments({
         url: body.url,
         fakeid: body.fakeid,
         title: body.title || '',

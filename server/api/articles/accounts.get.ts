@@ -1,6 +1,6 @@
-import { getArticleAccountSummaries } from '~/server/db/articles';
+import { getArticleAccountSummaries } from '~/server/repositories/articles';
 
-export default defineEventHandler(() => {
-    const accounts = getArticleAccountSummaries();
+export default defineEventHandler(async () => {
+    const accounts = await getArticleAccountSummaries();
     return { accounts };
 });

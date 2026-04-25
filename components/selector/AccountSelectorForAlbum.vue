@@ -34,12 +34,12 @@ interface AccountInfo extends ServerArticleAccountRow {
     albums?: AppMsgAlbumInfo[];
 }
 
-function resolveAvatarSrc (url?: string) {
+function resolveAvatarSrc(url?: string) {
     if (!url) return '';
     return /^https?:\/\//i.test(url) ? url : IMAGE_PROXY + url;
 }
 
-function parseRawArticle (rawJson: string): { appmsg_album_infos?: AppMsgAlbumInfo[] } {
+function parseRawArticle(rawJson: string): { appmsg_album_infos?: AppMsgAlbumInfo[] } {
     try {
         return JSON.parse(rawJson || '{}');
     } catch {
@@ -59,7 +59,7 @@ const sortedAccountInfos = computed(() => {
     return cachedAccountInfos;
 });
 
-async function fetchAllServerArticlesByFakeid (fakeid: string) {
+async function fetchAllServerArticlesByFakeid(fakeid: string) {
     const rows = [];
     const pageSize = 200;
     let offset = 0;
@@ -79,7 +79,7 @@ async function fetchAllServerArticlesByFakeid (fakeid: string) {
 }
 
 // 获取公众号下所有的合集数据（根据 SQLite 中已缓存的文章数据）
-async function getAllAlbums (fakeid: string) {
+async function getAllAlbums(fakeid: string) {
     const articles = await fetchAllServerArticlesByFakeid(fakeid);
     const albums: AppMsgAlbumInfo[] = [];
     articles
@@ -93,7 +93,7 @@ async function getAllAlbums (fakeid: string) {
     return albums;
 }
 
-async function loadAccounts () {
+async function loadAccounts() {
     const response = await fetchServerArticleAccounts();
     const rows = await Promise.all(
         response.accounts.map(async account => ({

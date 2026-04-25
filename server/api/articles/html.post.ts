@@ -1,4 +1,4 @@
-import { type ArticleHtmlRow, upsertArticleHtml } from '~/server/db/html';
+import { type ArticleHtmlRow, upsertArticleHtml } from '~/server/repositories/articleHtml';
 
 export default defineEventHandler(async event => {
     const body = await readBody<ArticleHtmlRow>(event);
@@ -7,7 +7,7 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'url, fakeid, and html are required' });
     }
 
-    upsertArticleHtml({
+    await upsertArticleHtml({
         url: body.url,
         fakeid: body.fakeid,
         title: body.title || '',

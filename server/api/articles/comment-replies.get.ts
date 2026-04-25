@@ -1,10 +1,10 @@
-import { getArticleCommentReplies } from '~/server/db/comments';
+import { getArticleCommentReplies } from '~/server/repositories/comments';
 
 interface CommentRepliesQuery {
     url?: string;
 }
 
-export default defineEventHandler(event => {
+export default defineEventHandler(async event => {
     const query = getQuery<CommentRepliesQuery>(event);
 
     if (!query.url) {
@@ -12,6 +12,6 @@ export default defineEventHandler(event => {
     }
 
     return {
-        replies: getArticleCommentReplies(query.url),
+        replies: await getArticleCommentReplies(query.url),
     };
 });

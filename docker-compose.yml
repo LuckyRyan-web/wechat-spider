@@ -1,0 +1,20 @@
+services:
+    postgres:
+        image: postgres:17-alpine
+        container_name: wechat-article-exporter-postgres
+        environment:
+            POSTGRES_USER: wechat
+            POSTGRES_PASSWORD: wechat
+            POSTGRES_DB: wechat_article_exporter
+        ports:
+            - '5432:5432'
+        volumes:
+            - postgres-data:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U wechat -d wechat_article_exporter']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+volumes:
+    postgres-data:

@@ -1,4 +1,4 @@
-import { deleteCandidatesByFakeid } from '~/server/db/candidates';
+import { deleteCandidatesByFakeid } from '~/server/repositories/candidates';
 
 export default defineEventHandler(async event => {
     const query = getQuery(event);
@@ -8,6 +8,6 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'fakeid is required' });
     }
 
-    const deleted = deleteCandidatesByFakeid(fakeid);
+    const deleted = await deleteCandidatesByFakeid(fakeid);
     return { success: true, deleted_count: deleted };
 });

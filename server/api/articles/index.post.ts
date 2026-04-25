@@ -1,4 +1,4 @@
-import { type ArticleRow, upsertArticles } from '~/server/db/articles';
+import { type ArticleRow, upsertArticles } from '~/server/repositories/articles';
 
 export default defineEventHandler(async event => {
     const body = await readBody<{ articles: ArticleRow[] }>(event);
@@ -7,6 +7,6 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'articles array is required' });
     }
 
-    const newCount = upsertArticles(body.articles);
+    const newCount = await upsertArticles(body.articles);
     return { success: true, new_count: newCount, total_received: body.articles.length };
 });

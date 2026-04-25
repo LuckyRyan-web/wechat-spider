@@ -1,5 +1,5 @@
 import cron from 'node-cron';
-import { getWatchAccount, upsertWatchAccount } from '~/server/db/watch';
+import { getWatchAccount, upsertWatchAccount } from '~/server/repositories/accounts';
 import { refreshJobs } from '~/server/scheduler';
 
 export default defineEventHandler(async event => {
@@ -8,7 +8,7 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'fakeid is required' });
     }
 
-    const existing = getWatchAccount(fakeid);
+    const existing = await getWatchAccount(fakeid);
     if (!existing) {
         throw createError({ statusCode: 404, statusMessage: 'Watch account not found' });
     }
@@ -36,7 +36,7 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'enabled must be a boolean' });
     }
 
-    upsertWatchAccount({
+    await upsertWatchAccount({
         fakeid,
         nickname: body.nickname?.trim() || existing.nickname,
         round_head_img: body.round_head_img ?? existing.round_head_img,
@@ -47,10 +47,10 @@ export default defineEventHandler(async event => {
         updated_at: Math.floor(Date.now() / 1000),
     });
 
-    refreshJobs();
+    await refreshJobs();
 
     return {
         success: true,
-        account: getWatchAccount(fakeid),
+        account: await getWatchAccount(fakeid),
     };
 });

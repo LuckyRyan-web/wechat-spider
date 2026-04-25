@@ -1,4 +1,4 @@
-import { collectCandidatesToArticles } from '~/server/db/candidates';
+import { collectCandidatesToArticles } from '~/server/repositories/candidates';
 import { runCollectPipeline } from '~/server/services/collect-pipeline';
 
 const MAX_BATCH_SIZE = 500;
@@ -15,7 +15,7 @@ export default defineEventHandler(async event => {
     }
 
     // Atomically move candidates to articles
-    const { candidates, newCount } = collectCandidatesToArticles(body.ids, rows =>
+    const { candidates, newCount } = await collectCandidatesToArticles(body.ids, rows =>
         rows.map(c => ({
             id: c.id,
             fakeid: c.fakeid,

@@ -1,8 +1,8 @@
 import { getWatchArticleListIntervalMs } from '#shared/utils/sync-intervals';
-import { getLatestArticleTime } from '~/server/db/articles';
-import { type CandidateRow, getLatestCandidateTime, upsertCandidates } from '~/server/db/candidates';
-import { getWatchArticleListIntervalSeconds } from '~/server/db/settings';
-import { createTaskRun, updateTaskRun } from '~/server/db/tasks';
+import { getLatestArticleTime } from '~/server/repositories/articles';
+import { type CandidateRow, getLatestCandidateTime, upsertCandidates } from '~/server/repositories/candidates';
+import { getWatchArticleListIntervalSeconds } from '~/server/repositories/settings';
+import { createTaskRun, updateTaskRun } from '~/server/repositories/tasks';
 import type { AppMsgEx, PublishInfo, PublishPage } from '~/types/types';
 import { getActiveCookie, getActiveToken } from './session';
 
@@ -28,7 +28,7 @@ export async function crawlAccount(
         return { newCandidates: 0, error: 'No active session — cookie or token missing' };
     }
 
-    const taskId = createTaskRun({
+    const taskId = await createTaskRun({
         fakeid,
         type: 'crawl',
         status: 'running',
@@ -40,13 +40,13 @@ export async function crawlAccount(
 
     try {
         const articleListIntervalMs = getWatchArticleListIntervalMs(
-            options.watchArticleListIntervalSeconds ?? getWatchArticleListIntervalSeconds()
+            options.watchArticleListIntervalSeconds ?? (await getWatchArticleListIntervalSeconds())
         );
 
         const newCandidates = await fetchArticleList(fakeid, cookie, token, articleListIntervalMs);
 
         const result = JSON.stringify({ new_candidates: newCandidates });
-        updateTaskRun(taskId, {
+        await updateTaskRun(taskId, {
             status: 'completed',
             finished_at: Math.floor(Date.now() / 1000),
             result,
@@ -56,7 +56,7 @@ export async function crawlAccount(
         return { newCandidates };
     } catch (err: any) {
         const errorMsg = err?.message || String(err);
-        updateTaskRun(taskId, {
+        await updateTaskRun(taskId, {
             status: 'failed',
             finished_at: Math.floor(Date.now() / 1000),
             error: errorMsg,
@@ -75,8 +75,8 @@ async function fetchArticleList(
     token: string,
     crawlIntervalMs: number
 ): Promise<number> {
-    const candidateLatest = getLatestCandidateTime(fakeid);
-    const articleLatest = getLatestArticleTime(fakeid);
+    const candidateLatest = await getLatestCandidateTime(fakeid);
+    const articleLatest = await getLatestArticleTime(fakeid);
     const latestTime = Math.max(candidateLatest, articleLatest);
 
     let begin = 0;
@@ -144,7 +144,7 @@ async function fetchArticleList(
         }
 
         if (candidateRows.length > 0) {
-            totalNew += upsertCandidates(candidateRows);
+            totalNew += await upsertCandidates(candidateRows);
         }
 
         if (reachedExisting) {

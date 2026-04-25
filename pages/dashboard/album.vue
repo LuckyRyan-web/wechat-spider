@@ -192,7 +192,7 @@ const switchSortLoading = ref(false);
 const controller = ref<AbortController | null>(null);
 
 // 加载合集第一页数据
-async function getFirstPageAlbumData (refreshPage = true) {
+async function getFirstPageAlbumData(refreshPage = true) {
     if (refreshPage) {
         albumLoading.value = true;
     } else {
@@ -233,7 +233,7 @@ async function getFirstPageAlbumData (refreshPage = true) {
 }
 
 // 切换正序/倒序
-function toggleReverse () {
+function toggleReverse() {
     if (!selectedAccount.value || !selectedAlbum.value) {
         return;
     }
@@ -246,7 +246,7 @@ function toggleReverse () {
 }
 
 // 加载合集后续数据
-async function loadMoreData () {
+async function loadMoreData() {
     articleLoading.value = true;
 
     if (controller.value) {
@@ -282,7 +282,7 @@ const noMoreData = ref(false);
 // 判断是否触底
 const bottomElementIsVisible = ref(false);
 
-function onElementVisibility (visible: boolean) {
+function onElementVisibility(visible: boolean) {
     bottomElementIsVisible.value = visible;
     if (visible && !noMoreData.value && !articleLoading.value) {
         loadMoreData().catch(e => {
@@ -300,7 +300,7 @@ const {
 } = useDownloadAlbum();
 const selectedArticleCount = ref(0);
 
-function doBatchDownload () {
+function doBatchDownload() {
     const articles: DownloadableArticle[] = albumArticles.map(article => ({
         fakeid: selectedAccount.value!.fakeid,
         title: article.title,
@@ -314,7 +314,7 @@ function doBatchDownload () {
 
 // 抓取全部文章链接
 const fetchAllArticlesBtnLoading = ref(false);
-async function fetchAllArticles () {
+async function fetchAllArticles() {
     fetchAllArticlesBtnLoading.value = true;
     try {
         while (!noMoreData.value) {
@@ -327,7 +327,7 @@ async function fetchAllArticles () {
 }
 
 const addToCandidatesLoading = ref(false);
-async function addAlbumToCandidates () {
+async function addAlbumToCandidates() {
     if (!selectedAccount.value || !selectedAlbum.value || albumArticles.length === 0) {
         return;
     }

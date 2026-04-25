@@ -1,14 +1,14 @@
-import { deleteWatchAccount } from '~/server/db/watch';
+import { deleteWatchAccount } from '~/server/repositories/accounts';
 import { refreshJobs } from '~/server/scheduler';
 
-export default defineEventHandler(event => {
+export default defineEventHandler(async event => {
     const fakeid = getRouterParam(event, 'fakeid');
     if (!fakeid) {
         throw createError({ statusCode: 400, statusMessage: 'fakeid is required' });
     }
 
-    deleteWatchAccount(fakeid);
-    refreshJobs();
+    await deleteWatchAccount(fakeid);
+    await refreshJobs();
 
     return { success: true };
 });

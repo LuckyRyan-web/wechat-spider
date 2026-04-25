@@ -1,4 +1,4 @@
-import { setAiCategories } from '~/server/db/settings';
+import { setAiCategories } from '~/server/repositories/settings';
 
 export default defineEventHandler(async event => {
     const body = await readBody<{ categories?: string[] }>(event);
@@ -7,6 +7,6 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'categories array is required' });
     }
 
-    const saved = setAiCategories(body.categories);
+    const saved = await setAiCategories(body.categories);
     return { categories: saved };
 });

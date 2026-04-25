@@ -1,8 +1,8 @@
-import { getTaskRuns } from '~/server/db/tasks';
+import { getTaskRuns } from '~/server/repositories/tasks';
 
-export default defineEventHandler(event => {
+export default defineEventHandler(async event => {
     const query = getQuery<{ fakeid?: string; type?: string; limit?: string }>(event);
-    const tasks = getTaskRuns({
+    const tasks = await getTaskRuns({
         fakeid: query.fakeid,
         type: query.type,
         limit: Number(query.limit) || 50,

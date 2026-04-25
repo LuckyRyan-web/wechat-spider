@@ -11,7 +11,9 @@ export default defineNuxtConfig({
     modules: ['@vueuse/nuxt', '@nuxt/ui', 'nuxt-monaco-editor', '@sentry/nuxt/module', 'nuxt-umami'],
     ssr: false,
     runtimeConfig: {
-        dbPath: process.env.NITRO_DB_PATH || '.data/db.sqlite',
+        databaseUrl: process.env.DATABASE_URL || 'postgres://wechat:wechat@127.0.0.1:5432/wechat_article_exporter',
+        dataDir: process.env.DATA_DIR || '.data',
+        legacySqlitePath: process.env.NITRO_DB_PATH || '.data/db.sqlite',
         schedulerEnabled: process.env.SCHEDULER_ENABLED !== 'false',
         aiProvider: process.env.AI_PROVIDER || 'openai',
         aiModel: process.env.AI_MODEL || 'gpt-4o-mini',

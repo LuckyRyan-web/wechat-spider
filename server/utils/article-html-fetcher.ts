@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { upsertArticleHtml } from '../db/html.ts';
+import { upsertArticleHtml } from '../repositories/articleHtml';
 
 export type ArticleHtmlFetchStatus = 'Success' | 'Deleted' | 'Exception' | 'Error';
 
@@ -108,7 +108,7 @@ export async function fetchAndSaveArticleHtml(
         };
     }
 
-    upsertArticleHtml({
+    await upsertArticleHtml({
         url: input.url,
         fakeid: input.fakeid,
         title: input.title || '',

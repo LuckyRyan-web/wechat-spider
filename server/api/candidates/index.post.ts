@@ -1,5 +1,5 @@
 import type { CandidateArticleRow } from '#shared/utils/candidate-articles';
-import { upsertCandidates } from '~/server/db/candidates';
+import { upsertCandidates } from '~/server/repositories/candidates';
 
 export default defineEventHandler(async event => {
     const body = await readBody<{ candidates: CandidateArticleRow[] }>(event);
@@ -8,6 +8,6 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 400, statusMessage: 'candidates array is required' });
     }
 
-    const newCount = upsertCandidates(body.candidates);
+    const newCount = await upsertCandidates(body.candidates);
     return { success: true, new_count: newCount, total_received: body.candidates.length };
 });

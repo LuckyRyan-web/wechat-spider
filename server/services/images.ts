@@ -11,8 +11,7 @@ const USER_AGENT =
  */
 export function getImageDir(fakeid: string): string {
     const runtimeConfig = useRuntimeConfig();
-    const dbPath = runtimeConfig.dbPath || '.data/db.sqlite';
-    const dataDir = resolve(dbPath, '..');
+    const dataDir = resolve(runtimeConfig.dataDir || '.data');
     return join(dataDir, 'images', fakeid);
 }
 

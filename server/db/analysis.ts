@@ -1,4 +1,4 @@
-import { getDb } from './index';
+import { execute, query, queryOne } from './postgres';
 
 export interface ArticleAnalysisRow {
     id?: number;
@@ -11,55 +11,54 @@ export interface ArticleAnalysisRow {
     created_at: number;
 }
 
-export function upsertAnalysis(row: Omit<ArticleAnalysisRow, 'id'>): void {
-    const db = getDb();
-    db.prepare(
+export async function upsertAnalysis(row: Omit<ArticleAnalysisRow, 'id'>): Promise<void> {
+    await execute(
         `INSERT INTO article_analysis (url, analysis_type, result, model, provider, tokens_used, created_at)
-     VALUES (@url, @analysis_type, @result, @model, @provider, @tokens_used, @created_at)
-     ON CONFLICT(url, analysis_type) DO UPDATE SET
-       result = excluded.result,
-       model = excluded.model,
-       provider = excluded.provider,
-       tokens_used = excluded.tokens_used,
-       created_at = excluded.created_at`
-    ).run(row);
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT(url, analysis_type) DO UPDATE SET
+           result = excluded.result,
+           model = excluded.model,
+           provider = excluded.provider,
+           tokens_used = excluded.tokens_used,
+           created_at = excluded.created_at`,
+        [row.url, row.analysis_type, row.result, row.model, row.provider, row.tokens_used, row.created_at]
+    );
 }
 
-export function getAnalysisByUrl(url: string): ArticleAnalysisRow[] {
-    const db = getDb();
-    return db.prepare('SELECT * FROM article_analysis WHERE url = ?').all(url) as ArticleAnalysisRow[];
+export async function getAnalysisByUrl(url: string): Promise<ArticleAnalysisRow[]> {
+    return query<ArticleAnalysisRow>(
+        `SELECT id, url, analysis_type, result::text AS result, model, provider, tokens_used, created_at
+         FROM article_analysis WHERE url = $1`,
+        [url]
+    );
 }
 
-export function getAnalysis(url: string, type: string): ArticleAnalysisRow | undefined {
-    const db = getDb();
-    return db.prepare('SELECT * FROM article_analysis WHERE url = ? AND analysis_type = ?').get(url, type) as
-        | ArticleAnalysisRow
-        | undefined;
+export async function getAnalysis(url: string, type: string): Promise<ArticleAnalysisRow | undefined> {
+    return queryOne<ArticleAnalysisRow>(
+        `SELECT id, url, analysis_type, result::text AS result, model, provider, tokens_used, created_at
+         FROM article_analysis WHERE url = $1 AND analysis_type = $2`,
+        [url, type]
+    );
 }
 
-export function getArticlesWithoutAnalysis(
+export async function getArticlesWithoutAnalysis(
     analysisType: string,
     fakeid?: string,
     limit = 50
-): { url: string; title: string }[] {
-    const db = getDb();
-    const fakeidFilter = fakeid ? 'AND h.fakeid = ?' : '';
-    const values: any[] = [analysisType];
-    if (fakeid) values.push(fakeid);
+): Promise<{ url: string; title: string }[]> {
+    const values: unknown[] = [analysisType];
+    const fakeidFilter = fakeid ? `AND h.fakeid = $${values.push(fakeid)}` : '';
     values.push(limit);
 
-    return db
-        .prepare(
-            `SELECT h.url, h.title FROM article_html h
-       LEFT JOIN article_analysis a ON h.url = a.url AND a.analysis_type = ?
-       WHERE a.id IS NULL ${fakeidFilter}
-       ORDER BY h.fetched_at DESC
-       LIMIT ?`
-        )
-        .all(...values) as { url: string; title: string }[];
+    return query<{ url: string; title: string }>(
+        `SELECT h.url, h.title FROM article_html h
+         LEFT JOIN article_analysis a ON h.url = a.url AND a.analysis_type = $1
+         WHERE a.id IS NULL ${fakeidFilter}
+         ORDER BY h.fetched_at DESC
+         LIMIT $${values.length}`,
+        values
+    );
 }
-
-// ── Analysis filtering queries ──────────────────────────────────
 
 export interface AnalysisArticleFilters {
     fakeid?: string;
@@ -78,65 +77,70 @@ export interface AnalysisArticleRow {
     fakeid: string;
     create_time: number;
     summary: string;
-    keywords: string; // JSON array string
+    keywords: string;
     category: string;
-    tags: string; // JSON array string
+    tags: string;
     topic: string;
     style: string;
     readability: number;
     quality: number;
 }
 
-/**
- * Get articles with their analysis data, supporting filtering by category, tags, quality, etc.
- */
-export function getArticlesWithAnalysis(filters: AnalysisArticleFilters = {}): {
+export async function getArticlesWithAnalysis(filters: AnalysisArticleFilters = {}): Promise<{
     rows: AnalysisArticleRow[];
     total: number;
-} {
-    const db = getDb();
+}> {
     const page = filters.page ?? 1;
     const pageSize = filters.pageSize ?? 50;
     const offset = (page - 1) * pageSize;
 
     const whereClauses: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
 
     if (filters.fakeid) {
-        whereClauses.push('a.fakeid = ?');
         params.push(filters.fakeid);
+        whereClauses.push(`a.fakeid = $${params.length}`);
     }
 
     if (filters.category) {
-        whereClauses.push("json_extract(cls.result, '$.category') = ?");
         params.push(filters.category);
+        whereClauses.push(`cls.result->>'category' = $${params.length}`);
     }
 
     if (filters.tags && filters.tags.length > 0) {
-        // Match any of the provided tags
-        const tagConditions = filters.tags.map(
-            () => "EXISTS (SELECT 1 FROM json_each(json_extract(cls.result, '$.tags')) WHERE json_each.value = ?)"
-        );
+        const tagConditions = filters.tags.map(tag => {
+            params.push(tag);
+            return `EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(COALESCE(cls.result->'tags', '[]'::jsonb)) tag(value)
+                WHERE tag.value = $${params.length}
+            )`;
+        });
         whereClauses.push(`(${tagConditions.join(' OR ')})`);
-        params.push(...filters.tags);
     }
 
     if (filters.minQuality !== undefined) {
-        whereClauses.push("CAST(json_extract(sty.result, '$.quality') AS INTEGER) >= ?");
         params.push(filters.minQuality);
+        whereClauses.push(`COALESCE((sty.result->>'quality')::int, 0) >= $${params.length}`);
     }
 
     if (filters.minReadability !== undefined) {
-        whereClauses.push("CAST(json_extract(sty.result, '$.readability') AS INTEGER) >= ?");
         params.push(filters.minReadability);
+        whereClauses.push(`COALESCE((sty.result->>'readability')::int, 0) >= $${params.length}`);
     }
 
     if (filters.keyword) {
-        whereClauses.push(
-            "(json_extract(sum.result, '$.summary') LIKE ? OR EXISTS (SELECT 1 FROM json_each(json_extract(sum.result, '$.keywords')) WHERE json_each.value LIKE ?))"
-        );
         const kw = `%${filters.keyword}%`;
-        params.push(kw, kw);
+        params.push(kw);
+        const summaryParam = `$${params.length}`;
+        params.push(kw);
+        const keywordParam = `$${params.length}`;
+        whereClauses.push(`(
+            sum.result->>'summary' ILIKE ${summaryParam}
+            OR EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(COALESCE(sum.result->'keywords', '[]'::jsonb)) keyword(value)
+                WHERE keyword.value ILIKE ${keywordParam}
+            )
+        )`);
     }
 
     const whereSQL = whereClauses.length ? `WHERE ${whereClauses.join('\n       AND ')}` : '';
@@ -149,93 +153,83 @@ export function getArticlesWithAnalysis(filters: AnalysisArticleFilters = {}): {
     LEFT JOIN article_html h ON h.url = a.link
     ${whereSQL}`;
 
-    // Count
-    const countParams = [...params];
-    const countRow = db.prepare(`SELECT COUNT(*) as total ${baseSQL}`).get(...countParams) as { total: number };
+    const countRow = await queryOne<{ total: string }>(`SELECT COUNT(*) as total ${baseSQL}`, params);
 
-    // Data
     const dataParams = [...params, pageSize, offset];
-    const rows = db
-        .prepare(
-            `
+    const rows = await query<AnalysisArticleRow>(
+        `
     SELECT a.link AS url,
            COALESCE(NULLIF(NULLIF(a.title, ''), '未命名文章'), NULLIF(h.title, ''), a.title) AS title,
            a.fakeid,
            a.create_time,
-           COALESCE(json_extract(sum.result, '$.summary'), '') AS summary,
-           COALESCE(json_extract(sum.result, '$.keywords'), '[]') AS keywords,
-           COALESCE(json_extract(cls.result, '$.category'), '') AS category,
-           COALESCE(json_extract(cls.result, '$.tags'), '[]') AS tags,
-           COALESCE(json_extract(cls.result, '$.topic'), '') AS topic,
-           COALESCE(json_extract(sty.result, '$.style'), '') AS style,
-           COALESCE(CAST(json_extract(sty.result, '$.readability') AS INTEGER), 0) AS readability,
-           COALESCE(CAST(json_extract(sty.result, '$.quality') AS INTEGER), 0) AS quality
+           COALESCE(sum.result->>'summary', '') AS summary,
+           COALESCE(sum.result->'keywords', '[]'::jsonb)::text AS keywords,
+           COALESCE(cls.result->>'category', '') AS category,
+           COALESCE(cls.result->'tags', '[]'::jsonb)::text AS tags,
+           COALESCE(cls.result->>'topic', '') AS topic,
+           COALESCE(sty.result->>'style', '') AS style,
+           COALESCE((sty.result->>'readability')::int, 0) AS readability,
+           COALESCE((sty.result->>'quality')::int, 0) AS quality
     ${baseSQL}
     ORDER BY a.create_time DESC
-    LIMIT ? OFFSET ?
-  `
-        )
-        .all(...dataParams) as AnalysisArticleRow[];
+    LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}
+  `,
+        dataParams
+    );
 
-    return { rows, total: countRow.total };
+    return { rows, total: Number(countRow?.total ?? 0) };
 }
 
-/**
- * Get distinct categories with article counts, optionally filtered by fakeid.
- */
-export function getDistinctCategories(fakeid?: string): { category: string; count: number }[] {
-    const db = getDb();
-    const params: any[] = [];
+export async function getDistinctCategories(fakeid?: string): Promise<{ category: string; count: number }[]> {
+    const params: unknown[] = [];
     let fakeidFilter = '';
     if (fakeid) {
-        fakeidFilter = 'AND a.fakeid = ?';
         params.push(fakeid);
+        fakeidFilter = `AND a.fakeid = $${params.length}`;
     }
 
-    return db
-        .prepare(
-            `
-    SELECT json_extract(cls.result, '$.category') AS category,
+    const rows = await query<{ category: string; count: string }>(
+        `
+    SELECT cls.result->>'category' AS category,
            COUNT(*) AS count
     FROM article_analysis cls
     INNER JOIN articles a ON a.link = cls.url
     WHERE cls.analysis_type = 'classification'
-      AND json_extract(cls.result, '$.category') IS NOT NULL
+      AND cls.result->>'category' IS NOT NULL
       ${fakeidFilter}
     GROUP BY category
     ORDER BY count DESC
-  `
-        )
-        .all(...params) as { category: string; count: number }[];
+  `,
+        params
+    );
+
+    return rows.map(row => ({ category: row.category, count: Number(row.count) }));
 }
 
-/**
- * Get distinct tags with article counts, optionally filtered by fakeid.
- */
-export function getDistinctTags(fakeid?: string, limit = 50): { tag: string; count: number }[] {
-    const db = getDb();
-    const params: any[] = [];
+export async function getDistinctTags(fakeid?: string, limit = 50): Promise<{ tag: string; count: number }[]> {
+    const params: unknown[] = [];
     let fakeidFilter = '';
     if (fakeid) {
-        fakeidFilter = 'AND a.fakeid = ?';
         params.push(fakeid);
+        fakeidFilter = `AND a.fakeid = $${params.length}`;
     }
     params.push(limit);
 
-    return db
-        .prepare(
-            `
-    SELECT j.value AS tag,
+    const rows = await query<{ tag: string; count: string }>(
+        `
+    SELECT tag.value AS tag,
            COUNT(*) AS count
     FROM article_analysis cls
-    INNER JOIN articles a ON a.link = cls.url,
-         json_each(json_extract(cls.result, '$.tags')) j
+    INNER JOIN articles a ON a.link = cls.url
+    CROSS JOIN jsonb_array_elements_text(COALESCE(cls.result->'tags', '[]'::jsonb)) tag(value)
     WHERE cls.analysis_type = 'classification'
       ${fakeidFilter}
-    GROUP BY j.value
+    GROUP BY tag.value
     ORDER BY count DESC
-    LIMIT ?
-  `
-        )
-        .all(...params) as { tag: string; count: number }[];
+    LIMIT $${params.length}
+  `,
+        params
+    );
+
+    return rows.map(row => ({ tag: row.tag, count: Number(row.count) }));
 }

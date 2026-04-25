@@ -1,6 +1,6 @@
-import { getCandidateAccountSummaries } from '~/server/db/candidates';
+import { getCandidateAccountSummaries } from '~/server/repositories/candidates';
 
-export default defineEventHandler(() => {
-    const accounts = getCandidateAccountSummaries();
+export default defineEventHandler(async () => {
+    const accounts = await getCandidateAccountSummaries();
     return { accounts };
 });
